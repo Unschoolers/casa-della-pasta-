@@ -13,5 +13,13 @@ test('production build boots both renderers and accepts gameplay input', async (
   await expect(page.locator('#flashlight-btn')).toHaveClass(/off/);
   await page.keyboard.press('KeyF');
   await expect(page.locator('#flashlight-btn')).not.toHaveClass(/off/);
+  // Repeated physical presses must each toggle; holding F must not.
+  await page.keyboard.down('KeyF');
+  await expect(page.locator('#flashlight-btn')).toHaveClass(/off/);
+  await page.keyboard.down('KeyF');
+  await expect(page.locator('#flashlight-btn')).toHaveClass(/off/);
+  await page.keyboard.up('KeyF');
+  await page.keyboard.press('KeyF');
+  await expect(page.locator('#flashlight-btn')).not.toHaveClass(/off/);
   expect(errors).toEqual([]);
 });

@@ -13,5 +13,7 @@ Node.js 24. `npm install`, puis `npm run dev`. Pour vérifier : `npm run typeche
 
 Les niveaux lumineux ont été recalibrés pour les nouvelles unités Three.js; la validation visuelle sur un téléphone réel reste nécessaire. Le test navigateur vérifie le démarrage et les commandes, pas la direction artistique ni un parcours complet.
 
+Les commandes clavier utilisent les événements DOM synchrones, indépendants du rendu Phaser, pour ne pas perdre les pressions rapides. Les commandes tactiles partagent les mêmes actions de jeu.
+
 ## Déploiement
 GitHub Actions valide les PR et publie uniquement le build validé de main sur GitHub Pages. La source Pages doit être GitHub Actions.

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import * as THREE from 'three';
 import { clamp } from './math.ts';
 import { soundData } from './audio.ts';
+import { bindKeyboard } from './keyboard.ts';
 "use strict";
 let scene,camera,renderer,flashlight,wallpaperTexture;
 let flashlightOn=true,gameStarted=false;
@@ -33,7 +34,7 @@ export function init(){
  flashlight.position.set(0,0,0);flashlight.target.position.set(0,0,-10);camera.add(flashlight);camera.add(flashlight.target);scene.add(camera);
  wallpaperTexture=createWallpaperTexture();
  createEnvironment();createMission();buildNavigation();addContactShadows();setupControls();addEventListener("resize",resize);
- new Phaser.Game({type:Phaser.WEBGL,parent:'phaser-hud',transparent:true,width:innerWidth,height:innerHeight,scale:{mode:Phaser.Scale.RESIZE},input:{keyboard:true,mouse:false,touch:false},audio:{disableWebAudio:false},scene:HorrorDirector,render:{antialias:true},fps:{target:60}});
+ new Phaser.Game({type:Phaser.WEBGL,parent:'phaser-hud',transparent:true,width:innerWidth,height:innerHeight,scale:{mode:Phaser.Scale.RESIZE},input:{keyboard:false,mouse:false,touch:false},audio:{disableWebAudio:false},scene:HorrorDirector,render:{antialias:true},fps:{target:60}});
 }
 
 function createWallpaperTexture(){
@@ -305,6 +306,7 @@ function setupControls(){
  for(const type of ['pointerup','pointercancel','lostpointercapture'])runBtn.addEventListener(type,stopRun);
  interactBtn.addEventListener('click',interact);
  startBtn.addEventListener('click',startGame);
+ bindKeyboard(window, keys, { isPlaying: () => gameStarted, toggleTorch, interact });
  addEventListener('blur',clearInput);document.addEventListener('visibilitychange',()=>{if(document.hidden)clearInput();});
 }
 
@@ -434,7 +436,6 @@ class HorrorDirector extends Phaser.Scene{
  constructor(){super('horror');}
  preload(){for(const key of ['ambience','step','heart','clang','paper','click','sting'])this.load.audio(key,soundData(key));}
  create(){director=this;this.g=this.add.graphics();this.notice=this.add.text(0,0,'',{fontFamily:'Georgia',fontSize:'17px',color:'#f2d5b2',backgroundColor:'#100c0bd9',padding:{x:12,y:8},align:'center',wordWrap:{width:280}}).setOrigin(.5).setAlpha(0);this.caption=this.add.text(0,0,'',{fontFamily:'monospace',fontSize:'11px',color:'#e4c9ab',align:'center'}).setOrigin(.5);this.vignette=this.add.graphics();this.vignette.setDepth(-1);
-  this.input.keyboard.on('keydown',e=>{keys[e.code]=true;if(e.repeat)return;if(e.code==='KeyF')toggleTorch();if(e.code==='KeyE')interact();});this.input.keyboard.on('keyup',e=>{keys[e.code]=false;});
   this.scale.on('resize',()=>this.layout());this.layout();state.mode='ready';startBtn.disabled=false;startBtn.textContent='ENTRER';this.heartAt=0;this.ambient=null;
  }
  layout(){const w=this.scale.width,h=this.scale.height;this.notice.setPosition(w/2,h*.27);this.notice.setWordWrapWidth(Math.max(140,Math.min(420,w-56)));this.caption.setPosition(w/2,h*.76);this.vignette.clear();for(let i=0;i<11;i++){this.vignette.lineStyle(Math.max(w,h)*.014,0x090507,.055);this.vignette.strokeRect(i*9,i*9,w-i*18,h-i*18);}}

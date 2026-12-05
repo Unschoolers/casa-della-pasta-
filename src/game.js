@@ -6,6 +6,8 @@ import { bindKeyboard } from './keyboard.ts';
 import { CollisionWorld } from './domain/collision-world.ts';
 import { NavigationGrid } from './domain/navigation-grid.ts';
 import { zoneAt } from './domain/zones.ts';
+import { Enemy } from './domain/enemy.ts';
+import { PAGES, EXIT, nearestInteraction, interactWith, nextPage } from './domain/mission.ts';
 import { GameSession } from './domain/game-session.ts';
 import { createEnvironmentView } from './infrastructure/environment-view.js';
 "use strict";
@@ -21,7 +23,8 @@ const PLAYER_HEIGHT=1.7;
 const collisionWorld = new CollisionWorld(colliders);
 const lights=[], pages=[];
 let director, enemy, navigation, exitDoor, nearby=null, runPointer=null, lastZone='';
-const state = new GameSession(3);
+const state = new GameSession(PAGES.length);
+const enemyModel = new Enemy();
 const startBtn=document.getElementById('start-btn'), objective=document.getElementById('objective'), interactBtn=document.getElementById('interact-btn');
 const SPAWN={x:4,z:0};
 
@@ -115,7 +118,7 @@ function updateZone(){
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));}
 function createMission(){
  const pageTexture=()=>{const c=document.createElement('canvas');c.width=128;c.height=192;const g=c.getContext('2d');g.fillStyle='#d2b58b';g.fillRect(0,0,128,192);g.fillStyle='#6b3527';g.font='bold 14px Georgia';g.fillText('RICETTA',12,23);g.fillStyle='#674a34';for(let i=0;i<12;i++){g.fillRect(10,38+i*11,72+(i*13)%35,2);}g.fillStyle='#8f402c';g.fillRect(83,155,26,23);return new THREE.CanvasTexture(c);};
- const data=[{x:-12.5,z:-4.4,y:1.205,name:'Cuisine',hint:'Cuisine professionnelle'},{x:-29,z:-41.75,y:1.065,name:'Trattoria',hint:'Trattoria, au nord-ouest'},{x:-10,z:39.25,y:1.065,name:'Archives',hint:'Bureau, au sud'}];
+ const data=PAGES.map(p=>({...p}));
  for(const p of data){p.mesh=new THREE.Mesh(new THREE.PlaneGeometry(.52,.75),new THREE.MeshStandardMaterial({map:pageTexture(),color:0xffffff,emissive:0x51402a,emissiveIntensity:.32,side:THREE.DoubleSide}));p.mesh.rotation.x=-Math.PI/2;p.mesh.position.set(p.x,p.y,p.z);scene.add(p.mesh);pages.push(p);}
  const doorMat=new THREE.MeshStandardMaterial({color:0x392721,roughness:.86});exitDoor=new THREE.Group();exitDoor.position.set(11.43,0,4);exitDoor.rotation.y=-Math.PI/2;
  const piece=(w,h,d,x,y,z,m)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);exitDoor.add(o);};
@@ -132,36 +135,38 @@ function createEnemy(){
  add(new THREE.BoxGeometry(.18,.05,.055),black,0,1.90,.245);
  const legs=[],arms=[];for(const x of [-.18,.18]){const pivot=new THREE.Group();pivot.position.set(x,.93,0);body.add(pivot);add(new THREE.CylinderGeometry(.12,.095,.76,8),cloth,0,-.37,0,pivot);add(new THREE.BoxGeometry(.24,.17,.42),black,0,-.84,.08,pivot);legs.push(pivot);}
  for(const x of [-.43,.43]){const pivot=new THREE.Group();pivot.position.set(x,1.76,0);body.add(pivot);add(new THREE.CylinderGeometry(.11,.085,.67,8),cloth,0,-.33,0,pivot);add(new THREE.SphereGeometry(.11,10,8),skin,0,-.73,0,pivot);arms.push(pivot);}
- root.visible=false;return {root,body,legs,arms,path:[],repath:0,mode:'patrol',patrol:0,phase:0,lastSeen:null,alert:0};
+ root.visible=false;return {root,body,legs,arms};
 }
 function updateEnemy(dt){
- const e=enemy,p=camera.position,ep=e.root.position;if(state.elapsed<13){state.setThreat(0);return;}e.root.visible=true;
- const dist=Math.hypot(ep.x-p.x,ep.z-p.z),seen=dist<(state.flashlightOn?15:8)&&collisionWorld.clearLine(ep,p,true),heard=state.moving&&dist<(state.running?23:5);
- if(seen||heard){e.lastSeen={x:p.x,z:p.z};e.alert=seen?6:4;}
- else e.alert=Math.max(0,e.alert-dt);
- const patrol=[{x:24,z:13},{x:9,z:20},{x:-20,z:12},{x:-30,z:-20},{x:5,z:-22},{x:30,z:-5}];
- if(e.alert>0&&e.lastSeen){e.mode='chase';}else{e.mode='patrol';e.lastSeen=null;}
- let target=e.lastSeen||patrol[e.patrol%patrol.length];if(e.mode==='patrol'&&Math.hypot(target.x-ep.x,target.z-ep.z)<2){e.patrol++;target=patrol[e.patrol%patrol.length];}
- e.repath-=dt;if(e.repath<=0){e.path=navigation.findPath(ep,target);e.repath=e.mode==='chase'?.42:1.15;}
- let next=e.path[0];while(next&&Math.hypot(next.x-ep.x,next.z-ep.z)<.24){e.path.shift();next=e.path[0];}
- if(collisionWorld.clearLine(ep,target)&&Math.hypot(ep.x-target.x,ep.z-target.z)<9)next=target;
- if(next){const dx=next.x-ep.x,dz=next.z-ep.z,d=Math.hypot(dx,dz);if(d>.07){const speed=e.mode==='chase'?3.05+state.collected*.32:1.65,step=Math.min(d,speed*dt);collisionWorld.moveBody(ep,dx/d*step,dz/d*step,.43);e.root.rotation.y=Math.atan2(dx,dz);e.phase+=dt*speed*2.7;for(let i=0;i<2;i++){e.legs[i].rotation.x=Math.sin(e.phase+i*Math.PI)*.46;e.arms[i].rotation.x=-Math.sin(e.phase+i*Math.PI)*.33;}e.body.position.y=Math.abs(Math.sin(e.phase))*.025;}}
- state.setThreat(clamp((20-dist)/19,0,1)*(e.mode==='chase'?1:.45));
- if(dist<1.15&&collisionWorld.clearLine(ep,p,true))finish(false);
+ const result=enemyModel.update(dt,{position:camera.position,elapsed:state.elapsed,flashlightOn:state.flashlightOn,moving:state.moving,running:state.running,collected:state.collected},{
+ clearLine:(a,b,wallsOnly)=>collisionWorld.clearLine(a,b,wallsOnly),
+ moveBody:(p,dx,dz,radius)=>collisionWorld.moveBody(p,dx,dz,radius),
+ findPath:(a,b)=>navigation.findPath(a,b)
+ });
+ enemy.root.visible=result.visible;
+ enemy.root.position.set(enemyModel.position.x,0,enemyModel.position.z);
+ if(result.animated){enemy.root.rotation.y=enemyModel.yaw;for(let i=0;i<2;i++){enemy.legs[i].rotation.x=Math.sin(enemyModel.phase+i*Math.PI)*.46;enemy.arms[i].rotation.x=-Math.sin(enemyModel.phase+i*Math.PI)*.33;}enemy.body.position.y=Math.abs(Math.sin(enemyModel.phase))*.025;}
+ state.setThreat(result.threat);if(result.caught)finish(false);
 }
 function updateLighting(){
  const p=camera.position;const sorted=lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>a.d-b.d);const active=new Set(sorted.slice(0,5).map(o=>o.l));
  for(const l of lights){l.light.visible=active.has(l);const t=state.elapsed+l.phase;const flicker=Math.sin(t*2.3)*.09+Math.sin(t*17)*.04;const outage=Math.sin(t*.9+l.phase)> .965?.16:1;l.light.intensity=l.base*(.78+flicker)*outage;}
 }
 function updateInteraction(){
- const p=camera.position;nearby=null;let best=2.65;
- for(const item of [...pages.filter(p=>!state.hasPage(p.name)),{x:11.43,z:4,exit:true}]){const d=Math.hypot(item.x-p.x,item.z-p.z);if(d<best&&collisionWorld.clearLine(p,item,true)){best=d;nearby=item;}}
- interactBtn.classList.toggle('ready',!!nearby);interactBtn.textContent=nearby?.exit?'SORTIE':'FOUILLER';
+ nearby=nearestInteraction(camera.position,state,(a,b)=>collisionWorld.clearLine(a,b,true));
+ interactBtn.classList.toggle('ready',!!nearby);interactBtn.textContent=nearby?.kind==='exit'?'SORTIE':'FOUILLER';
 }
-function interact(){if(!state.isPlaying||!nearby)return;if(nearby.exit){if(state.canEscape)finish(true);else director.message('La serrure résiste. Il manque des pages.');return;}
- if(!state.collectPage(nearby.name))return;nearby.mesh.visible=false;director.play('paper',.55);director.message(state.collected===3?'La recette est complète. RETOURNE AU HALL.':'Page '+state.collected+' / 3. Quelque chose a entendu…');enemy.alert=4;enemy.lastSeen={x:camera.position.x,z:camera.position.z};enemy.repath=0;nearby=null;updateObjective();updateInteraction();}
-function updateObjective(){const next=pages.find(p=>!state.hasPage(p.name));objective.textContent=next?`${state.collected}/3 pages · ${next.hint}`:'3/3 pages · Retourne à la sortie du hall';}
-function startGame(){if(!state.start())return;clearInput();for(const p of pages){p.mesh.visible=true;}camera.position.set(SPAWN.x,PLAYER_HEIGHT,SPAWN.z);yaw=pitch=0;camera.rotation.set(0,0,0,'YXZ');torchBtn.classList.remove('off');enemy.root.position.set(24,0,13);enemy.root.visible=false;Object.assign(enemy,{path:[],repath:0,mode:'patrol',patrol:0,phase:0,lastSeen:null,alert:0});nearby=null;updateObjective();updateZone();document.getElementById('start-screen').style.display='none';director.begin();}
+function interact(){
+ const result=interactWith(state,nearby);
+ if(result==='locked')director.message('La serrure résiste. Il manque des pages.');
+ if(result==='escaped')finish(true);
+ if(result!=='collected')return;
+ const page=pages.find(p=>p.name===nearby.name);page.mesh.visible=false;
+ director.play('paper',.55);director.message(state.canEscape?'La recette est complète. RETOURNE AU HALL.':'Page '+state.collected+' / 3. Quelque chose a entendu…');
+ enemyModel.hearPage(camera.position);nearby=null;updateObjective();updateInteraction();
+}
+function updateObjective(){const next=nextPage(state);objective.textContent=next?`${state.collected}/3 pages · ${next.hint}`:'3/3 pages · Retourne à la sortie du hall';}
+function startGame(){if(!state.start())return;clearInput();for(const p of pages){p.mesh.visible=true;}camera.position.set(SPAWN.x,PLAYER_HEIGHT,SPAWN.z);yaw=pitch=0;camera.rotation.set(0,0,0,'YXZ');torchBtn.classList.remove('off');enemy.root.position.set(24,0,13);enemy.root.visible=false;enemyModel.reset();nearby=null;updateObjective();updateZone();document.getElementById('start-screen').style.display='none';director.begin();}
 function finish(won){if(!state.finish(won))return;clearInput();interactBtn.classList.remove('ready');director.end(won);document.getElementById('subtitle').textContent=won?'TU AS SURVÉCU':'IL T’A TROUVÉ';document.getElementById('intro').textContent=won?`Tu as quitté la maison avec les trois pages. Temps : ${Math.floor(state.elapsed/60)} min ${Math.floor(state.elapsed%60)} s.`:`Tu n'aurais jamais dû entrer. Pages retrouvées : ${state.collected}/3.`;startBtn.textContent='RECOMMENCER';document.getElementById('start-screen').style.display='flex';}
 class HorrorDirector extends Phaser.Scene{
  constructor(){super('horror');}
@@ -178,7 +183,7 @@ class HorrorDirector extends Phaser.Scene{
   g.lineStyle(1,0xe6c9a7,.55);g.strokeCircle(x,y,nearby?5:2);if(state.threat>.05){g.lineStyle(16,0x7c211a,state.threat*.4);g.strokeRect(7,7,w-14,h-14);}
   const bw=Math.min(112,w*.22),by=h-24;g.fillStyle(0x100c0b,.85);g.fillRoundedRect(x-bw-7,by-12,bw*2+14,26,5);g.fillStyle(0x54483f,1);g.fillRect(x-bw,by+3,bw-5,4);g.fillRect(x+5,by+3,bw-5,4);g.fillStyle(0xc2ad85,1);g.fillRect(x-bw,by+3,(bw-5)*state.stamina/100,4);g.fillStyle(0xe2b270,1);g.fillRect(x+5,by+3,(bw-5)*state.battery/100,4);
   this.caption.setPosition(x,by-3).setText('SOUFFLE      TORCHE');
-  const target=pages.find(p=>!state.hasPage(p.name))||{x:11.43,z:4};const direction=Math.atan2(-(target.x-camera.position.x),-(target.z-camera.position.z));const angle=Phaser.Math.Angle.Wrap(direction-yaw);const cx=x-clamp(angle/Math.PI,-1,1)*Math.min(w*.22,90),cy=80;g.lineStyle(1,0xa18a6b,.45);g.lineBetween(x-16,cy,x+16,cy);g.fillStyle(0xc5ad86,.8);g.fillTriangle(cx,cy-4,cx-3,cy+3,cx+3,cy+3);
+  const target=nextPage(state)||EXIT;const direction=Math.atan2(-(target.x-camera.position.x),-(target.z-camera.position.z));const angle=Phaser.Math.Angle.Wrap(direction-yaw);const cx=x-clamp(angle/Math.PI,-1,1)*Math.min(w*.22,90),cy=80;g.lineStyle(1,0xa18a6b,.45);g.lineBetween(x-16,cy,x+16,cy);g.fillStyle(0xc5ad86,.8);g.fillTriangle(cx,cy-4,cx-3,cy+3,cx+3,cy+3);
  }
  update(time,ms){if(!state.isPlaying){renderer.render(scene,camera);return;}const dt=Math.min(ms/1000,.05);state.advanceTime(dt);updateMovement(dt);updateEnemy(dt);if(!state.isPlaying)return;updateInteraction();updateLighting();if(state.elapsed>this.heartAt&&state.threat>.1){this.play('heart',.15+state.threat*.55);this.heartAt=state.elapsed+1.55-state.threat*.9;}if(state.elapsed>this.ambientAt){this.play('clang',.12+Math.random()*.15);this.ambientAt=state.elapsed+12+Math.random()*15;}this.drawHUD();renderer.render(scene,camera);}
 }

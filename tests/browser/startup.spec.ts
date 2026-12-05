@@ -9,7 +9,7 @@ test('production build boots both renderers and accepts gameplay input', async (
       errors.push(message.text());
     }
   });
-  await page.goto('/?renderDebug=1');
+  await page.goto('/');
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
   const expectedVersion = process.env.GITHUB_ACTIONS === 'true'
     ? `v${version} · build ${process.env.GITHUB_RUN_NUMBER}.${process.env.GITHUB_RUN_ATTEMPT} · ${process.env.GITHUB_SHA?.slice(0, 7)}`
@@ -52,5 +52,27 @@ test('production build boots both renderers and accepts gameplay input', async (
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
   await expect(page.locator('#render-diagnostics')).toContainText('maxTextures');
+  const debug = page.locator('#render-diagnostics');
+  await debug.locator('summary').click();
+  const surface = debug.getByLabel('Surface debug mode');
+  await surface.selectOption('no-normal-maps');
+  await expect(debug).toContainText('"surfaceMode": "no-normal-maps"');
+  await surface.selectOption('unlit');
+  await expect(debug).toContainText('"surfaceMode": "unlit"');
+  const shadows=debug.getByLabel('Enable shadows');
+  await shadows.uncheck();
+  await expect(debug).toContainText('"shadowsEnabled": false');
+  await debug.getByRole('button',{name:'Reset rendering'}).click();
+  await expect(debug).toContainText('"surfaceMode": "normal"');
+  await expect(debug).toContainText('"shadowsEnabled": true');
+  const downloadPromise=page.waitForEvent('download');
+  await debug.getByRole('button',{name:'Export JSON (F8)'}).click();
+  const download=await downloadPromise;
+  const file=await download.path();
+  if(!file)throw new Error('Diagnostic JSON unavailable');
+  const report=JSON.parse(readFileSync(file,'utf8'));
+  expect(report.build).toBe(expectedVersion);
+  expect(report.history.length).toBeGreaterThan(0);
+  expect(report.state.camera.position).toHaveLength(3);
   expect(errors).toEqual([]);
 });

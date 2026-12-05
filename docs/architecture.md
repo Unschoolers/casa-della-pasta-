@@ -47,6 +47,10 @@ Le rendu Three.js utilise la densité native de l'écran, l'anticrénelage MSAA 
 
 La densité native, les cartes d'ombre existantes et le plafond FPS restent inchangés. Les tests sans GPU couvrent l'identité des matériaux, les faces adjacentes, les placements des bougies et les uniformes du nuage. Le coût réel (temps GPU, mémoire, temps de démarrage), les teintes, les reflets et la visibilité de la poussière restent à mesurer sur téléphone haut de gamme. Ne pas introduire de baisse de qualité automatique.
 
+## Diagnostic du rendu WebGL
+
+Ajouter `?renderDebug=1` à l'URL affiche le nombre de lumières et d'ombres ponctuelles actives, la limite de textures par shader, les draw calls, triangles, textures et programmes alloués, ainsi que l'état du contexte WebGL. Le panneau est actualisé quatre fois par seconde uniquement lorsque demandé. Les erreurs de compilation et de contexte sont journalisées avec les compteurs correspondants, sans modifier le profil graphique. Le smoke test effectue une rotation complète et vérifie les erreurs de rendu, mais ne reproduit pas nécessairement les limites du GPU de l'utilisateur.
+
 ## Règles de développement
 
 - Les nouvelles règles sont en TypeScript strict, testables avec Node sans WebGL.

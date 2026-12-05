@@ -211,6 +211,7 @@ export function init() {
         if (sound.volume > loudest.volume) loudest = sound;
       }
     }
+    diagnostics.setVisibilityStats(lightVisibility.stats);
     diagnostics.stage('practicalLightsAndAudio');
     environment.updatePracticals(session.elapsed);
     if (loudest.volume > .01) director.play('electric', loudest.volume, loudest.pan);

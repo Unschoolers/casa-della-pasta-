@@ -38,7 +38,7 @@ function paintPattern(pattern:WallPattern) {
   g.scale(c.width/512,c.height/512);
   g.fillStyle='#c3c3c3';g.fillRect(0,0,512,512);
   if(pattern==='tile'||pattern==='brick'){
-    const width=pattern==='tile'?64:128,height=pattern==='tile'?64:48;
+    const width=pattern==='tile'?64:128,height=64;
     g.fillStyle='#666666';g.fillRect(0,0,512,512);
     for(let row=-1;row<=Math.ceil(512/height);row++)for(let col=-1;col<=512/width;col++){
       const x=col*width+(pattern==='brick'&&row%2!==0?width/2:0),y=row*height;

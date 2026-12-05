@@ -177,6 +177,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   });
   return {
     beginFrame,stage,beforeRender,afterRender,
+    setVisibilityStats(read:()=>NonNullable<FrameTrace['visibility']>){if(current)current.visibility=read();},
     setWarmupStats(stats:WarmupStats){warmup=stats;},
     update(now:number){
       if(!panel||!readout)return;

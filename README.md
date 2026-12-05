@@ -19,7 +19,7 @@ Les niveaux lumineux ont été recalibrés pour les nouvelles unités Three.js; 
 
 Les commandes clavier utilisent les événements DOM synchrones, indépendants du rendu Phaser, pour ne pas perdre les pressions rapides. Les commandes tactiles partagent les mêmes actions de jeu.
 
-Le numéro de version affiché sur l'écran d'accueil provient de `package.json`, injecté par Vite au démarrage du serveur de développement et lors du build.
+L'écran d'accueil affiche la version de `package.json` et, pour chaque build GitHub Actions, le numéro d'exécution, le numéro de tentative et les sept premiers caractères du SHA du commit construit (ex. `v0.14.0 · build 123.1 · abcdef0`). Chaque nouvelle exécution ou relance produit un identifiant différent, même si la version de publication reste identique. Vite injecte ces informations dans le HTML du build testé puis déployé, sans modifier `package.json`. Les builds locaux portent la mention `local`.
 
 ## Déploiement
 GitHub Actions valide les PR et publie uniquement le build validé de main sur GitHub Pages. La source Pages doit être GitHub Actions.

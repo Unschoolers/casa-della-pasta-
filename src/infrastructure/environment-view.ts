@@ -216,7 +216,7 @@ function createEnvironment(){
     for(let i=0;i<7;i++){const colors=[0x7c342b,0x40533c,0xa17b4d,0x4b4662,0x9c5b38,0x384f60,0x8b783e];box(.18,.52,.62,x-.85+i*.28,1.31,z,mat(colors[i]));}
     break;
    case 'loungeTable': sideTable(x,z);plate(x,SIDE_TABLE_HEIGHT,z);break;
-   case 'officeDesk':
+   case 'officeDesk': {
     box(1.35,1.2,.9,x,.6,z,oak,0,true);
     box(.34,.42,.26,x,1.41,z,mat(0x9a8c73));
     cyl(.12,.14,.035,x+.5,1.2175,z,brass);
@@ -225,6 +225,7 @@ function createEnvironment(){
     cyl(.2,.28,.16,x+.2,1.985,z,brass,20);
     const bulb=add(new THREE.Mesh(flameGeometry,flameMaterial),x+.2,1.87,z);bulb.scale.set(1.3,.6,1.3);
     practicalLight(x+.2,1.83,z,0xffcf89,22,3.5);break;
+   }
    case 'officeShelf':
     shelf(x,z,2.5);
     for(let i=0;i<7;i++)box(.2,.42,.40,x-.9+i*.25,1.655,z,mat([0x783c31,0x41533e,0x9b794d][i%3]));

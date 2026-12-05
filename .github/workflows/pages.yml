@@ -1,0 +1,78 @@
+name: CI and GitHub Pages
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate HTML entry point and JavaScript
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          import assert from 'node:assert/strict';
+          import { Script } from 'node:vm';
+          const html = readFileSync('index.html', 'utf8');
+          assert.match(html, /^<!doctype html>/i);
+          assert.match(html, /<\/html>\s*$/i);
+          const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+          const inline = scripts.filter(([, attrs]) => !/\bsrc\s*=/.test(attrs));
+          assert.ok(inline.length, 'Missing game JavaScript');
+          for (const [, , source] of inline) new Script(source, { filename: 'index.html' });
+          assert.ok(scripts.some(([, attrs]) => /three\.min\.js/.test(attrs)), 'Missing Three.js');
+          assert.ok(scripts.some(([, attrs]) => /phaser\.min\.js/.test(attrs)), 'Missing Phaser');
+          const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
+          assert.equal(new Set(ids).size, ids.length, 'Duplicate HTML IDs');
+          for (const id of ['start-btn', 'joystick', 'flashlight-btn', 'run-btn', 'interact-btn']) {
+            assert.ok(ids.includes(id), 'Missing required element: ' + id);
+          }
+          console.log('Static game checks passed.');
+          NODE
+
+  package:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Prepare static site
+        run: |
+          mkdir -p dist
+          cp index.html dist/
+          touch dist/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4

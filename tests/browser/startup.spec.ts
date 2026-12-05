@@ -51,9 +51,9 @@ test('production build boots both renderers and accepts gameplay input', async (
     await page.mouse.up();
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
-  await expect(page.locator('#render-diagnostics')).toContainText('maxTextures');
   const debug = page.locator('#render-diagnostics');
   await debug.locator('summary').click();
+  await expect(debug).toContainText('maxTextures');
   const surface = debug.getByLabel('Surface debug mode');
   await surface.selectOption('no-normal-maps');
   await expect(debug).toContainText('"surfaceMode": "no-normal-maps"');
@@ -65,6 +65,8 @@ test('production build boots both renderers and accepts gameplay input', async (
   await debug.getByRole('button',{name:'Reset rendering'}).click();
   await expect(debug).toContainText('"surfaceMode": "normal"');
   await expect(debug).toContainText('"shadowsEnabled": true');
+  await page.keyboard.press('F9');
+  await expect(debug.getByRole('button',{name:/Bug signalé/})).toBeVisible();
   const downloadPromise=page.waitForEvent('download');
   await debug.getByRole('button',{name:'Export JSON (F8)'}).click();
   const download=await downloadPromise;
@@ -78,5 +80,12 @@ test('production build boots both renderers and accepts gameplay input', async (
   expect(report.state.warmup.initialViews).toBeGreaterThan(0);
   expect(report.state.warmup.elapsedMs).toBeGreaterThan(0);
   expect(report.state.camera.position).toHaveLength(3);
+  expect(report.schema).toBe(2);
+  expect(report.markers).toHaveLength(1);
+  expect(report.frameTrace.recent.length).toBeGreaterThan(0);
+  expect(report.frameTrace.worst.length).toBeGreaterThan(0);
+  expect(report.frameTrace.recent.at(-1).phases.threeRender).toBeGreaterThanOrEqual(0);
+  expect(report.lightCatalog.length).toBeGreaterThan(0);
+  expect(typeof report.gpuTimer.supported).toBe('boolean');
   expect(errors).toEqual([]);
 });

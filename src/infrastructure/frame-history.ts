@@ -20,8 +20,12 @@ export class FrameHistory {
   private readonly transitions:FrameTrace[]=[];
   private readonly roomTransitions:FrameTrace[]=[];
   private previous:FrameTrace|undefined;
-  constructor(private readonly capacity=3600,private readonly eventCapacity=120){
+  private readonly capacity:number;
+  private readonly eventCapacity:number;
+  constructor(capacity=3600,eventCapacity=120){
     if(!Number.isInteger(capacity)||capacity<1||!Number.isInteger(eventCapacity)||eventCapacity<1)throw new Error('Invalid trace capacity');
+    this.capacity=capacity;
+    this.eventCapacity=eventCapacity;
     this.ring=new Array<FrameTrace>(capacity);
   }
   push(frame:FrameTrace){

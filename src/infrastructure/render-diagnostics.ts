@@ -1,10 +1,13 @@
 import type * as THREE from 'three';
 
-export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:readonly {light:THREE.PointLight}[]) {
+export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:readonly {light:THREE.PointLight}[], batching:{sourceMeshes:number;sourceDraws:number;batches:number}) {
   const enabled=new URLSearchParams(location.search).get('renderDebug')==='1';
   const gl=renderer.getContext();
   const maxTextures=renderer.capabilities.maxTextures;
-  let status='OK',lastUpdate=-Infinity;
+  const adapterInfo=enabled?gl.getExtension('WEBGL_debug_renderer_info'):null;
+  const gpu=enabled?String(gl.getParameter(adapterInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)):'not requested';
+  let status='OK',lastUpdate=-Infinity,lastFrame=0,frames=0,frameTotal=0,frameMax=0;
+  let fps=0,frameMs=0,worstFrameMs=0;
   const panel=enabled?document.createElement('pre'):null;
   if(panel){
     panel.id='render-diagnostics';
@@ -16,7 +19,9 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   function snapshot(){
     const active=lights.filter(entry=>entry.light.visible);
     const {render,memory,programs}=renderer.info;
-    return {pointLights:active.length,pointShadows:active.filter(entry=>entry.light.castShadow).length,
+    return {gpu,fps,frameMs,worstFrameMs,resolution:renderer.domElement.width+'x'+renderer.domElement.height,
+      staticDrawsBefore:batching.sourceDraws,staticDrawsAfter:batching.batches,
+      pointLights:active.length,pointShadows:active.filter(entry=>entry.light.castShadow).length,
       maxTextures,drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,
       programs:programs?.length??0,contextLost:gl.isContextLost()};
   }
@@ -40,7 +45,12 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   });
   return {
     update(now:number){
-      if(!panel||now-lastUpdate<250)return;
+      if(!panel)return;
+      if(lastFrame>0){const duration=now-lastFrame;frames++;frameTotal+=duration;frameMax=Math.max(frameMax,duration);}
+      lastFrame=now;
+      if(now-lastUpdate<250)return;
+      if(frames>0&&frameTotal>0){fps=Math.round(1000*frames/frameTotal);frameMs=Math.round(frameTotal/frames*10)/10;worstFrameMs=Math.round(frameMax*10)/10;}
+      frames=0;frameTotal=0;frameMax=0;
       lastUpdate=now;
       const values=snapshot();
       panel.textContent=status+'\n'+JSON.stringify(values,null,2);

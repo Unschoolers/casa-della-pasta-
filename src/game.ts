@@ -9,6 +9,7 @@ import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interacti
 import { GameSession } from './domain/game-session.ts';
 import { createEnvironmentView, type WorldLight } from './infrastructure/environment-view.ts';
 import { RENDER_QUALITY, nativePixelRatio, createLightVisibility } from './infrastructure/render-quality.ts';
+import { createRenderDiagnostics } from './infrastructure/render-diagnostics.ts';
 import { createDustField } from './infrastructure/dust-field.ts';
 import { createMissionView } from './infrastructure/mission-view.ts';
 import { bindInput } from './infrastructure/input-controller.ts';
@@ -59,6 +60,7 @@ export function init() {
   const environment = createEnvironmentView(scene, renderer, colliders, lights);
   const mission = createMissionView(scene);
   const dust = createDustField(scene);
+  const diagnostics = createRenderDiagnostics(renderer,lights);
   const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
@@ -87,6 +89,7 @@ export function init() {
   function render() {
     dust.update(session.elapsed,camera,flashlight,renderer.getPixelRatio());
     renderer.render(scene, camera);
+    diagnostics.update(performance.now());
   }
   function resize() {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();

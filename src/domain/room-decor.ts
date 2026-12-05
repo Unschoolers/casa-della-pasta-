@@ -5,7 +5,7 @@ import { roomAt, rooms, roomOpenings, WALL_THICKNESS } from './room-layout.ts';
 export type DecorItem =
   | readonly ['dining', x:number, z:number, width:number, depth:number, axis:SeatAxis]
   | readonly ['kitchen', x:number, z:number, width:number, depth:number, height:number, prep:boolean]
-  | readonly ['bedroom'|'plant'|'crate'|'sack'|'basket'|'floorLamp'|'bookConsole'|'officeDesk'|'loungeTable'|'reception'|'bar'|'sofa'|'buffet'|'coldUnit'|'dresser'|'dryingRack'|'pastaStation'|'pastaBarrel'|'coldShelf'|'coldBox'|'washer'|'laundryRack'|'jarsShelf'|'officeShelf', x:number, z:number]
+  | readonly ['bedroom'|'plant'|'crate'|'sack'|'basket'|'floorLamp'|'bookConsole'|'officeDesk'|'archiveTable'|'loungeTable'|'reception'|'bar'|'sofa'|'buffet'|'coldUnit'|'dresser'|'dryingRack'|'pastaStation'|'pastaBarrel'|'coldShelf'|'coldBox'|'washer'|'laundryRack'|'jarsShelf'|'officeShelf', x:number, z:number]
   | readonly ['machine'|'shelf', x:number, z:number, width:number]
   | readonly ['rug', x:number, z:number, width:number, depth:number, color:number]
   | readonly ['light', x:number, z:number, color:number, intensity:number]
@@ -46,7 +46,7 @@ export const restaurantDecor: readonly RoomDecor[] = [
   {roomId:23,items:[['light',39,20,0xd6e0ed,.8],['machine',39,18,2.5],['washer',33.5,18],['washer',45,18],['laundryRack',36,22],['light',39,12,0xffbd70,.45]]},
   {roomId:24,items:[['sign',-41,28.55,'CHAMBRE'],['light',-40,40,0xffb978,.8],['bedroom',-40,39],['dresser',-44,31],['art',-40,28.55,0x78523d]]},
   {roomId:25,items:[['sign',-26,59.45,'GARDE-MANGER'],['light',-26,39,0xffc477,.9],['light',-26,31,0xffbd70,.45],['jarsShelf',-26,39],['shelf',-30,51,3.2],['basket',-26,43],['basket',-30,54],['crate',-30,34],['crate',-30,46],['crate',-20,46],['crate',-25,53],['crate',-24,34],['crate',-28,56],['sack',-32,45],['sack',-22,45]]},
-  {roomId:26,items:[['sign',-11,28.55,'BUREAU'],['light',-10,40,0xffb978,.8],['officeDesk',-10,35],['officeShelf',-16,42],['reception',-10,39],['sack',-14,51]]},
+  {roomId:26,items:[['sign',-11,28.55,'BUREAU'],['light',-10,40,0xffb978,.8],['officeDesk',-10,35],['officeShelf',-16,42],['archiveTable',-10,39],['sack',-14,51]]},
   {roomId:27,items:[['light',7,31,0xffbd70,.45],['shelf',6,40,3.2],['basket',6,44]]},
   {roomId:28,items:[['sign',21,28.55,'CHAMBRE D’HOTES'],['light',22,40,0xffb978,.8],['bedroom',22,39],['dresser',27,31],['art',22,28.55,0x78523d]]},
   {roomId:29,items:[['sign',39,28.55,'LABORATORIO DI PASTA'],['light',37,40,0xffb45b,1.4],['light',39,31,0xffbd70,.45],['machine',36,39,3.8],['machine',41,46,3.2],['shelf',44,42,2.5],['dryingRack',49,43],['dryingRack',51.2,43],['dryingRack',53.4,43],['dryingRack',55.6,43],['pastaStation',32,35],['pastaStation',36,35],['pastaStation',40,35],['pastaBarrel',49,37],['pastaBarrel',49,46],['pastaBarrel',43,35]]},
@@ -78,6 +78,7 @@ export function decorFootprints(item: DecorItem): Collider[] {
     case 'bookConsole': return [box(2.6,.75)];
     case 'loungeTable': return [box(.78,.72)];
     case 'officeDesk': return [box(1.35,.9)];
+    case 'archiveTable': return [box(3,1.5)];
     case 'reception': return [box(2.5,.75)];
     case 'dryingRack': return [box(.12,3.1)];
     case 'pastaStation': return [box(1.55,1.5)];
@@ -104,6 +105,9 @@ export function validateRestaurantDecor(decor:readonly RoomDecor[]): void {
       const [kind,x,z]=item;
       if(!Number.isFinite(x)||!Number.isFinite(z)||roomAt(x,z)?.id!==entry.roomId)throw new Error('Wrong room for '+JSON.stringify(item));
       if(kind==='light' && (!Number.isFinite(item[4])||item[4]<=0))throw new Error('Invalid light intensity');
+      const dimensions=kind==='dining'||kind==='kitchen'||kind==='rug'?[item[3],item[4]]:kind==='machine'||kind==='shelf'?[item[3]]:[];
+      if(kind==='kitchen')dimensions.push(item[5]);
+      if(dimensions.some(value=>!Number.isFinite(value)||value<=0))throw new Error('Invalid decor dimensions');
       const footprints=decorFootprints(item);
       if(kind==='rug')footprints.push({x,z,halfW:item[3]/2,halfD:item[4]/2});
       for(const footprint of footprints){

@@ -8,6 +8,7 @@ export interface FrameTrace {
   texturesBefore:number; texturesAfter:number;
   drawCalls:number; triangles:number; gpuMs:number|null;
   roomChanged:boolean; lightsChanged:boolean;
+  visibility?:{portalRebuilt:boolean;portalPolygons:number;visiblePolygons:number;lightTests:number;cacheMisses:number;intersectionClips:number};
 }
 
 /** Bounded flight recorder: retain recent frames and the worst spikes since load. */

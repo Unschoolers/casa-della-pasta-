@@ -100,6 +100,23 @@ test('furnished environment connects all rooms and mission targets and lights ea
     const front = new THREE.Vector3(0,0,-1).transformDirection(chair.matrixWorld);
     assert.ok(front.dot(direction) > .999, 'misoriented chair at ' + chair.position.toArray());
   }
+  // Every dining seat owns exactly one plate, and a glass on the guest's right.
+  const plates = scene.children.filter(child => child.name === 'plate');
+  const glasses = scene.children.filter(child => child.name === 'glass');
+  const assigned = new Set<THREE.Object3D>();
+  for (const chair of chairs) {
+    const front = new THREE.Vector3(0,0,-1).transformDirection(chair.matrixWorld);
+    const expected = chair.position.clone().addScaledVector(front,1.13);
+    const plate = plates.find(item => Math.hypot(item.position.x-expected.x,item.position.z-expected.z)<1e-6);
+    assert.ok(plate,'missing plate for chair at '+chair.position.toArray());
+    assert.ok(!assigned.has(plate),'shared plate between two chairs');
+    assigned.add(plate);
+    const right = new THREE.Vector3(0,1,0).cross(front).negate();
+    const glassPosition = plate.position.clone().addScaledVector(right,.48).addScaledVector(front,.15);
+    assert.ok(glasses.some(item => item.position.distanceTo(glassPosition)<1e-6),'missing glass on guest right');
+  }
+  assert.equal(chairs.length,18);
+  assert.equal(glasses.length,chairs.length);
   const tableware = scene.children.filter(child => ['plate','glass','bottle'].includes(child.name));
   assert.ok(tableware.length > 0);
   const supports = scene.children.filter(child => !tableware.includes(child));

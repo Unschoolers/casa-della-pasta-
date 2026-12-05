@@ -23,6 +23,7 @@ function signature(geometry:THREE.BufferGeometry):string {
 export function batchStaticWorld(scene:THREE.Scene,roots:readonly THREE.Object3D[],dynamic:ReadonlySet<THREE.Object3D>) {
   scene.updateMatrixWorld(true);
   const batches=new Map<string,Batch>(),sources:THREE.Mesh[]=[];
+  let sourceDraws=0;
   function visit(object:THREE.Object3D) {
     if(dynamic.has(object)||!object.visible)return;
     if(object instanceof THREE.Mesh && !object.children.length){
@@ -54,7 +55,7 @@ export function batchStaticWorld(scene:THREE.Scene,roots:readonly THREE.Object3D
         }
         batch.geometries.push(copy);
       }
-      sources.push(object);
+      sources.push(object);sourceDraws+=parts.length;
       return;
     }
     for(const child of object.children)visit(child);
@@ -82,5 +83,5 @@ export function batchStaticWorld(scene:THREE.Scene,roots:readonly THREE.Object3D
   }
   for(const root of roots)prune(root);
   scene.add(...output);
-  return {sourceMeshes:sources.length,batches:output.length};
+  return {sourceMeshes:sources.length,sourceDraws,batches:output.length};
 }

@@ -24,4 +24,4 @@ Le numéro de version affiché sur l'écran d'accueil provient de `package.json`
 ## Déploiement
 GitHub Actions valide les PR et publie uniquement le build validé de main sur GitHub Pages. La source Pages doit être GitHub Actions.
 
-La CI utilise le cache npm (clé basée sur `package.json` tant que le lockfile n'est pas versionné), installe uniquement Chromium headless pour le smoke test et annule les exécutions obsolètes d'une même PR. Les mêmes contrôles restent obligatoires; l'artifact Pages est préparé directement après validation sur main.
+La CI utilise le cache npm (clé basée sur `package.json` tant que le lockfile n'est pas versionné), utilise Google Chrome préinstallé sur le runner Ubuntu pour le smoke test (sans téléchargement de navigateur ni installation de bibliothèques système) et annule les exécutions obsolètes d'une même PR. Le navigateur local reste celui fourni par Playwright par défaut; `PLAYWRIGHT_USE_SYSTEM_CHROME=1 npm run test:browser` utilise un Chrome déjà installé. La version de Chrome du runner peut évoluer avec son image. Les mêmes contrôles restent obligatoires; l'artifact Pages est préparé directement après validation sur main.

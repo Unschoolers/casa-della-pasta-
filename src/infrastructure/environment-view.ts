@@ -222,14 +222,14 @@ function createEnvironment(){
  for(let i=0;i<3;i++){const x=31+i*4;box(1.55,.16,1.5,x,1.25,35,oak,0,true);for(const dx of [-.62,.62])for(const dz of [-.58,.58])box(.12,1.17,.12,x+dx,.585,35+dz,walnut);for(let j=0;j<2;j++){cyl(.10,.10,.92,x-.28+j*.56,1.65,35,steel,20).rotation.x=Math.PI/2;for(const side of [-1,1]){cyl(.035,.035,.15,x-.28+j*.56,1.65,35+side*.5,brass,12).rotation.x=Math.PI/2;box(.09,.35,.10,x-.28+j*.56,1.49,35+side*.5,steel);}}}
  for(const [x,z] of [[17,37],[25,46],[43,35]]){cyl(.42,.48,.62,x,.34,z,oak);torus(.43,.035,x,.67,z,brass);colliders.push({x,z,halfW:.45,halfD:.45});for(let j=0;j<9;j++){const strand=cyl(.025,.025,1.1,x+(j-4)*.075,.98,z,mat(0xd9b66f),8);strand.rotation.z=(j-4)*.045;}}
 
- for(const dx of [-2.42,2.42])for(const dz of [-.29,.29])box(.09,2.5,.09,-32+dx,1.25,17+dz,steel);for(let y of [.7,1.55,2.4]){box(5,.075,.72,-32,y,17,steel,0,y===.7);for(let i=0;i<4;i++){box(.82,.42,.58,-34+i*1.3,y+.24,17,mat(0xd8d7ce));box(.72,.045,.5,-34+i*1.3,y+.47,17,mat(0x9ca7a5));}}
+ for(const dx of [-2.42,2.42])for(const dz of [-.29,.29])box(.09,2.5,.09,-32+dx,1.25,17+dz,steel);for(const y of [.7,1.55,2.4]){box(5,.075,.72,-32,y,17,steel,0,y===.7);for(let i=0;i<4;i++){box(.82,.42,.58,-34+i*1.3,y+.24,17,mat(0xd8d7ce));box(.72,.045,.5,-34+i*1.3,y+.47,17,mat(0x9ca7a5));}}
  for(const [x,z] of [[-22,22],[-27,22]]){box(.95,.7,.8,x,.35,z,mat(0x8c9995),0,true);box(.9,.06,.75,x,.72,z,mat(0xb6c0bb));}
 
  for(const [x,z] of [[32,18],[45,18]]){box(1.12,1.55,1.0,x,.78,z,mat(0xd4d5d2,.42),0,true);cyl(.39,.39,.09,x,.83,z+.52,steel,32).rotation.x=Math.PI/2;const door=add(new THREE.Mesh(new THREE.TorusGeometry(.32,.055,12,32),steel),x,.83,z+.59);door.rotation.x=0;sphere(.25,x,.83,z+.59,glass,1,1,.25);box(.3,.08,.05,x,.42,z+.54,mat(0x6f7777));}
  for(const dx of [-1.95,1.95])box(.07,2.5,.10,36+dx,1.25,22,steel,0,true);box(4,.09,.12,36,2.5,22,steel);for(let i=0;i<4;i++){box(.58,.72,.06,34.7+i*.82,2.095,22,mat([0x9b5147,0x566b83,0xd8d0b9,0x536b4b][i]));}
 
  roundedRug(0,0,9,10,0x51372d);plantReal(-3,5,true);plantReal(4,5,true);
- box(2.5,.14,.75,0,1,4,oak,0,true);for(let dx of [-.9,.9])box(.12,.9,.12,dx,.48,4,walnut);
+ box(2.5,.14,.75,0,1,4,oak,0,true);for(const dx of [-.9,.9])box(.12,.9,.12,dx,.48,4,walnut);
  box(.55,.04,.4,0,1.09,4,linen);bottle(-.55,1.07,4,0x52634a);
 }
 

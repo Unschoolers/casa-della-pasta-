@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three';
+import { CollisionWorld, type Collider } from '../../src/domain/collision-world.ts';
+import { NavigationGrid } from '../../src/domain/navigation-grid.ts';
+import { buildRoomWalls, roomAt, rooms, roomOpenings, OPENING_WIDTH, OPENING_HEIGHT, WALL_HEIGHT } from '../../src/domain/room-layout.ts';
+import { ENEMY_SPAWN } from '../../src/domain/enemy.ts';
+import { PAGES, EXIT } from '../../src/domain/mission.ts';
+import { createEnvironmentView, type WorldLight } from '../../src/infrastructure/environment-view.ts';
+
+test('every shared wall has a single narrow opening and a ceiling-height lintel', () => {
+  const walls = buildRoomWalls();
+  assert.equal(rooms.length, 30);
+  assert.equal(roomOpenings.length, 49);
+  const world = new CollisionWorld(walls.filter(wall => wall.blocksMovement));
+  for (const opening of roomOpenings) {
+    const horizontal = opening.axis === 'horizontal';
+    const point = (across: number, along = 0) => ({
+      x: opening.x + (horizontal ? along : across),
+      z: opening.z + (horizontal ? across : along),
+    });
+    assert.ok(world.clearLine(point(-2), point(2), true));
+    assert.equal(world.clearLine(point(-2, 2), point(2, 2), true), false);
+    const lintel = walls.find(wall => !wall.blocksMovement && wall.x === opening.x && wall.z === opening.z);
+    assert.ok(lintel);
+    assert.ok(Math.abs((horizontal ? lintel.halfW : lintel.halfD) * 2 - OPENING_WIDTH) < 1e-9);
+    assert.equal(lintel.y - lintel.height / 2, OPENING_HEIGHT);
+    assert.equal(lintel.y + lintel.height / 2, WALL_HEIGHT);
+    for (const radius of [.45, .43]) {
+      const body = point(-2);
+      world.moveBody(body, horizontal ? 0 : 4, horizontal ? 4 : 0, radius);
+      assert.ok(Math.hypot(body.x - point(2).x, body.z - point(2).z) < 1e-8);
+    }
+  }
+  assert.ok(walls.filter(w => w.blocksMovement).every(w => w.height === WALL_HEIGHT));
+});
+
+test('furnished environment connects all rooms and mission targets and lights each room', () => {
+  // Exercise the actual Three adapter without a GPU; only the texture canvas is stubbed.
+  const gradient = { addColorStop() {} };
+  const context = new Proxy({}, {
+    get: (target, key) => Reflect.has(target, key) ? Reflect.get(target, key)
+      : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => gradient : () => {},
+  });
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true, value: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) },
+  });
+  const colliders: Collider[] = [], lights: WorldLight[] = [];
+  const scene = new THREE.Scene();
+  try {
+    createEnvironmentView(scene, { capabilities: { getMaxAnisotropy: () => 1 } } as THREE.WebGLRenderer, colliders, lights);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'document', descriptor);
+    else Reflect.deleteProperty(globalThis, 'document');
+  }
+  const world = new CollisionWorld(colliders);
+  const grid = new NavigationGrid((x,z,radius) => world.canMove(x,z,radius));
+  const spawn = { x: 4, z: 0 };
+  assert.ok(world.canMove(spawn.x, spawn.z));
+  assert.ok(world.canMove(ENEMY_SPAWN.x, ENEMY_SPAWN.z, .43));
+  assert.ok(grid.findPath(ENEMY_SPAWN, spawn).length > 0);
+  for (const opening of roomOpenings) {
+    const dx = opening.axis === 'vertical' ? 1.5 : 0, dz = opening.axis === 'horizontal' ? 1.5 : 0;
+    const body = { x: opening.x - dx, z: opening.z - dz };
+    assert.ok(world.canMove(body.x, body.z, .46), 'blocked doorway approach: ' + JSON.stringify(opening));
+    world.moveBody(body, dx * 2, dz * 2, .46);
+    assert.ok(Math.hypot(body.x - opening.x - dx, body.z - opening.z - dz) < 1e-8,
+      'blocked doorway: ' + JSON.stringify(opening));
+  }
+  for (const room of rooms) {
+    assert.equal(roomAt(room.x, room.z)?.id, room.id);
+    assert.ok(lights.some(l => l.roomId === room.id && l.light.castShadow), 'unlit room ' + room.id);
+    const candidates = [];
+    for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
+      const point = { x: room.x + dx, z: room.z + dz };
+      if (roomAt(point.x, point.z)?.id === room.id && world.canMove(point.x, point.z, .46)) candidates.push(point);
+    }
+    assert.ok(candidates.some(point => (point.x === spawn.x && point.z === spawn.z)
+      || grid.findPath(spawn, point).length > 0), 'unreachable room ' + room.id);
+  }
+  for (const target of [...PAGES, EXIT]) {
+    const candidates = [];
+    for (let z = Math.floor(target.z) - 2; z <= Math.ceil(target.z) + 2; z++) {
+      for (let x = Math.floor(target.x) - 2; x <= Math.ceil(target.x) + 2; x++) {
+        if (Math.hypot(x - target.x, z - target.z) < 2.65 && world.canMove(x,z,.46)
+          && world.clearLine({x,z},target,true)) candidates.push({x,z});
+      }
+    }
+    assert.ok(candidates.some(point => grid.findPath(spawn,point).length > 0), 'unreachable mission target ' + target.kind);
+  }
+  const shadowCasters = scene.children.filter(child => child instanceof THREE.Mesh && child.castShadow);
+  assert.equal(shadowCasters.length, buildRoomWalls().length);
+});

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { portalVisibleRooms, lightCanReachRoom } from '../domain/portal-visibility.ts';
+import { portalVisibleRegions, lightCanReachRoom, clipRegion, regionIntersectsRange } from '../domain/portal-visibility.ts';
+import { WALL_HEIGHT } from '../domain/room-layout.ts';
+import type { Point } from '../domain/collision-world.ts';
 
 // One quality profile: never reduce it based on user agent, FPS or battery.
 export const RENDER_QUALITY = Object.freeze({
@@ -19,8 +21,9 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
   const frustum = new THREE.Frustum();
   const projectionView = new THREE.Matrix4();
   const influence = new THREE.Sphere();
-  const roomReach = new WeakMap<THREE.PointLight,{x:number;z:number;distance:number;rooms:ReadonlySet<number>}>();
-  let visibleRooms:ReadonlySet<number>=new Set();
+  const roomReach = new WeakMap<THREE.PointLight,{x:number;z:number;distance:number;regions:ReadonlyMap<number,readonly Point[][]>}>();
+  let portalRegions:ReadonlyMap<number,readonly Point[][]>=new Map();
+  const visibleRegions=new Map<number,Point[][]>();
   let lastX=Infinity,lastZ=Infinity;
   const position=new THREE.Vector3();
   return {
@@ -28,10 +31,26 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
       camera.updateMatrixWorld(true);
       camera.getWorldPosition(position);
       if(position.x!==lastX||position.z!==lastZ){
-        visibleRooms=portalVisibleRooms(position);
+        portalRegions=portalVisibleRegions(position);
         lastX=position.x;lastZ=position.z;
       }
       frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      visibleRegions.clear();
+      for(const [id,regions] of portalRegions){
+        const clipped:Point[][]=[];
+        for(const region of regions){
+          let polygon=region;
+          // Project each frustum half-plane onto the full floor-to-ceiling volume.
+          // Using the best possible height per plane overestimates visibility.
+          for(const plane of frustum.planes){
+            const {x,y,z}=plane.normal;
+            polygon=clipRegion(polygon,x,z,plane.constant+Math.max(0,y*WALL_HEIGHT));
+            if(!polygon.length)break;
+          }
+          if(polygon.length)clipped.push(polygon);
+        }
+        if(clipped.length)visibleRegions.set(id,clipped);
+      }
     },
     contributes(light: THREE.PointLight): boolean {
       // Zero distance means infinite range in Three.js. Never cull those lights.
@@ -45,11 +64,28 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
       const {x,z}=influence.center;
       let cached=roomReach.get(light);
       if(!cached||cached.x!==x||cached.z!==z||cached.distance!==light.distance){
-        const reachable=portalVisibleRooms({x,z});
-        cached={x,z,distance:light.distance,rooms:new Set([...reachable].filter(id=>lightCanReachRoom({x,z},light.distance,id)))};
+        const reachable=portalVisibleRegions({x,z});
+        cached={x,z,distance:light.distance,regions:new Map([...reachable].filter(([id])=>lightCanReachRoom({x,z},light.distance,id)))};
         roomReach.set(light,cached);
       }
-      for(const id of cached.rooms)if(visibleRooms.has(id))return true;
+      for(const [id,regions] of visibleRegions){
+        const reachable=cached.regions.get(id);
+        if(!reachable)continue;
+        for(const region of regions){
+          if(!regionIntersectsRange(region,influence.center,light.distance))continue;
+          // Intersect actual visible wedges rather than treating an entire room
+          // as lit/visible if a single narrow slit is reachable.
+          for(const lit of reachable){
+            let shared=region;
+            for(let i=0;i<lit.length;i++){
+              const a=lit[i],b=lit[(i+1)%lit.length],dx=b.x-a.x,dz=b.z-a.z;
+              shared=clipRegion(shared,-dz,dx,dz*a.x-dx*a.z);
+              if(!shared.length)break;
+            }
+            if(regionIntersectsRange(shared,influence.center,light.distance))return true;
+          }
+        }
+      }
       return false;
     },
   };

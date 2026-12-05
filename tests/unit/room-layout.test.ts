@@ -7,6 +7,7 @@ import { buildRoomWalls, roomAt, rooms, roomOpenings, OPENING_WIDTH, OPENING_HEI
 import { restaurantDecor, decorFootprints } from '../../src/domain/room-decor.ts';
 import { ENEMY_SPAWN } from '../../src/domain/enemy.ts';
 import { PAGES, EXIT } from '../../src/domain/mission.ts';
+import { batchStaticWorld } from '../../src/infrastructure/static-world-batching.ts';
 import { RENDER_QUALITY } from '../../src/infrastructure/render-quality.ts';
 import { createEnvironmentView, type WorldLight } from '../../src/infrastructure/environment-view.ts';
 
@@ -37,7 +38,7 @@ test('every shared wall has a single narrow opening and a ceiling-height lintel'
   assert.ok(walls.filter(w => w.blocksMovement).every(w => w.height === WALL_HEIGHT));
 });
 
-test('furnished environment connects all rooms and mission targets and lights each room', () => {
+test('furnished environment connects all rooms and mission targets and lights each room', (t) => {
   // Exercise the actual Three adapter without a GPU; only the texture canvas is stubbed.
   const gradient = { addColorStop() {} };
   const image = (_x:number,_y:number,width:number,height:number) => ({data:new Uint8ClampedArray(width*height*4)});
@@ -150,4 +151,39 @@ test('furnished environment connects all rooms and mission targets and lights ea
   for(const table of tables)table.traverse(object=>{
     if(object instanceof THREE.Mesh)assert.ok(object.castShadow && object.receiveShadow);
   });
+  // Compare exact triangle coverage per material/shadow policy in the real level.
+  function triangleCoverage(){
+    const counts=new Map<string,number>();
+    scene.traverse(object=>{
+      if(!(object instanceof THREE.Mesh))return;
+      const geometry=object.geometry as THREE.BufferGeometry;
+      const materials:THREE.Material[]=Array.isArray(object.material)?object.material:[object.material];
+      const parts=Array.isArray(object.material)?geometry.groups:[{count:geometry.index?.count??geometry.attributes.position.count,materialIndex:0}];
+      for(const part of parts){
+        const key=materials[part.materialIndex??0].uuid+':'+object.castShadow+':'+object.receiveShadow;
+        counts.set(key,(counts.get(key)??0)+part.count/3);
+      }
+    });
+    return counts;
+  }
+  function rayDistances(){
+    scene.updateMatrixWorld(true);
+    return rooms.flatMap(room=>[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dz])=>{
+      const ray=new THREE.Raycaster(new THREE.Vector3(room.x,1.7,room.z),new THREE.Vector3(dx,0,dz));
+      return ray.intersectObjects(scene.children,true)[0]?.distance??Infinity;
+    }));
+  }
+  const trianglesBefore=triangleCoverage(),distancesBefore=rayDistances();
+  const dynamic=new Set<THREE.Object3D>();
+  for(const entry of lights)if(entry.flame)dynamic.add(entry.flame.mesh);
+  const stats=batchStaticWorld(scene,[...scene.children],dynamic);
+  assert.ok(stats.batches<stats.sourceDraws*.6,JSON.stringify(stats));
+  assert.deepEqual(triangleCoverage(),trianglesBefore);
+  const distancesAfter=rayDistances();
+  for(let i=0;i<distancesBefore.length;i++){
+    assert.ok(distancesBefore[i]===distancesAfter[i]||Math.abs(distancesBefore[i]-distancesAfter[i])<1e-4,'Wall intersection changed at ray '+i);
+  }
+  for(const mesh of dynamic)assert.ok(mesh.parent,'Animated flame was removed from the scene');
+  t.diagnostic('Static draw submissions (before/after): '+stats.sourceDraws+'/'+stats.batches);
+
 });

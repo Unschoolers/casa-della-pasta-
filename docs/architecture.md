@@ -22,7 +22,9 @@ L'adaptateur Three.js conserve les luminaires thématiques et complète les piè
 
 Phase 1 : les primitives réutilisables de `infrastructure/furniture-view.ts` sont des groupes Three.js. Leur origine est le sol (meubles) ou la surface de support (vaisselle), +Y est le haut et -Z l'avant. Le dossier d'une chaise est sur +Z ; sa rotation est calculée vers la table, pas saisie manuellement. Les hauteurs de support et les règles de placement sont dans `domain/furniture-placement.ts`. Les colliders des meubles sont calculés à partir des limites de la géométrie transformée. Les assiettes et les verres ont un profil creux orienté vers le haut.
 
-Les tests vérifient les modèles et les instances du niveau (orientation, appui, dimensions et circulation) sans WebGL. Les coordonnées historiques sont encore utilisées à cette étape. Phase 2 : composer les tables et leurs places, les chambres et les cuisines à partir d'assemblages réutilisables. Phase 3 : remplacer les placements manuels des salles par des données et des presets validés.
+Les tests vérifient les modèles et les instances du niveau (orientation, appui, dimensions et circulation) sans WebGL. Les coordonnées historiques sont encore utilisées à cette étape. Phase 2 : `domain/furniture-assemblies.ts` calcule les positions à partir d'une origine et de dimensions. Les tables dressées ont deux places opposées, chacune avec sa chaise, son assiette et son verre à droite; la bouteille est centrée. Les tables de chevet encadrent la tête du lit. Les plans de travail partagent une hauteur et valident l'encombrement des casseroles (poignées comprises), bouteilles et planche. L'adaptateur du décor compose ces assemblages à partir des primitives. Les neuf tables dressées, deux chambres et deux plans de travail existants utilisent ces règles; les tests contrôlent aussi le décor complet et l'accès aux objectifs.
+
+Phase 3 : remplacer les placements manuels des salles et des autres accessoires par des données et des presets validés. Les coordonnées d'origine des assemblages restent explicites à la phase 2.
 
 ## Règles de développement
 

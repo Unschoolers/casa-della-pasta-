@@ -40,8 +40,10 @@ test('every shared wall has a single narrow opening and a ceiling-height lintel'
 test('furnished environment connects all rooms and mission targets and lights each room', () => {
   // Exercise the actual Three adapter without a GPU; only the texture canvas is stubbed.
   const gradient = { addColorStop() {} };
+  const image = (_x:number,_y:number,width:number,height:number) => ({data:new Uint8ClampedArray(width*height*4)});
   const context = new Proxy({}, {
     get: (target, key) => Reflect.has(target, key) ? Reflect.get(target, key)
+      : key === 'getImageData' ? image : key === 'createImageData' ? (width:number,height:number)=>image(0,0,width,height)
       : key === 'createLinearGradient' || key === 'createRadialGradient' ? () => gradient : () => {},
   });
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -141,7 +143,10 @@ test('furnished environment connects all rooms and mission targets and lights ea
   assert.ok(lights.filter(l => l.fault === null).length > lights.length / 2);
   const shadowCasters = scene.children.filter(child => child instanceof THREE.Mesh && child.castShadow);
   assert.ok(shadowCasters.length > buildRoomWalls().length, 'furniture must cast real shadows');
-  assert.ok(lights.every(l=>l.light.shadow.mapSize.x === RENDER_QUALITY.pointShadowSize));
+  assert.ok(lights.filter(l=>l.light.castShadow).every(l=>l.light.shadow.mapSize.x === RENDER_QUALITY.pointShadowSize));
+  assert.equal(lights.filter(l=>l.flame).length,9);
+  assert.equal(lights.filter(l=>!l.light.castShadow).length,10);
+  assert.ok(lights.filter(l=>!l.light.castShadow).every(l=>l.light.distance<=3.5));
   for(const table of tables)table.traverse(object=>{
     if(object instanceof THREE.Mesh)assert.ok(object.castShadow && object.receiveShadow);
   });

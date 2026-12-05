@@ -11,7 +11,9 @@ ESLint couvre les sources JavaScript et TypeScript, les tests et les fichiers de
 - Phaser 4.2.1 : boucle de jeu, HUD WebGL, événements, audio et animations d'interface.
 - Three.js r187 : scène et rendu 3D WebGL 2, éclairage et matériaux.
 - Vite : assemblage des modules et dépendances locales; base relative pour GitHub Pages.
-- TypeScript strict pour les nouveaux modules (mathématiques, audio, entrée). La scène et le gameplay historiques demeurent dans un module JavaScript pendant la migration progressive.
+- TypeScript strict pour les nouveaux modules (mathématiques, audio, entrée). Les règles du domaine (session, collision, navigation, zones) sont en TypeScript pur; l'orchestration historique et l'adaptateur Three.js migrent progressivement.
+
+Voir [l'architecture et les étapes de migration](docs/architecture.md).
 
 Les niveaux lumineux ont été recalibrés pour les nouvelles unités Three.js; la validation visuelle sur un téléphone réel reste nécessaire. Le test navigateur vérifie le démarrage et les commandes, pas la direction artistique ni un parcours complet.
 

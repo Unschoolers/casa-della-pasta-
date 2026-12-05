@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CollisionWorld, type Collider } from '../../src/domain/collision-world.ts';
 import { NavigationGrid } from '../../src/domain/navigation-grid.ts';
 import { buildRoomWalls, roomAt, rooms, roomOpenings, OPENING_WIDTH, OPENING_HEIGHT, WALL_HEIGHT } from '../../src/domain/room-layout.ts';
+import { restaurantDecor, decorFootprints } from '../../src/domain/room-decor.ts';
 import { ENEMY_SPAWN } from '../../src/domain/enemy.ts';
 import { PAGES, EXIT } from '../../src/domain/mission.ts';
 import { createEnvironmentView, type WorldLight } from '../../src/infrastructure/environment-view.ts';
@@ -53,6 +54,13 @@ test('furnished environment connects all rooms and mission targets and lights ea
   } finally {
     if (descriptor) Object.defineProperty(globalThis, 'document', descriptor);
     else Reflect.deleteProperty(globalThis, 'document');
+  }
+  const declared=restaurantDecor.flatMap(room=>room.items.flatMap(decorFootprints));
+  const contains=(a:Collider,b:Collider)=>Math.abs(a.x-b.x)+b.halfW<=a.halfW+1e-6
+    && Math.abs(a.z-b.z)+b.halfD<=a.halfD+1e-6;
+  for(const solid of colliders.filter(c=>!c.wall)){
+    assert.ok(declared.some(footprint=>contains(footprint,solid)),
+      'Rendered collider outside declared footprint: '+JSON.stringify(solid));
   }
   const world = new CollisionWorld(colliders);
   const grid = new NavigationGrid((x,z,radius) => world.canMove(x,z,radius));

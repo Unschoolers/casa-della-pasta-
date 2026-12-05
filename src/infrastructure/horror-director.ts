@@ -26,12 +26,12 @@ export class HorrorDirector extends Phaser.Scene{
  private ambient: ReturnType<Phaser.Scene['sound']['add']> | null = null;
  private readonly hooks: HudHooks;
  constructor(hooks: HudHooks){super('horror');this.hooks=hooks;}
- preload(){for(const key of ['ambience','step','heart','clang','paper','click','sting'] as const)this.load.audio(key,soundData(key));}
+ preload(){for(const key of ['ambience','step','heart','clang','paper','click','sting','electric'] as const)this.load.audio(key,soundData(key));}
  create(){this.g=this.add.graphics();this.notice=this.add.text(0,0,'',{fontFamily:'Georgia',fontSize:'17px',color:'#f2d5b2',backgroundColor:'#100c0bd9',padding:{x:12,y:8},align:'center',wordWrap:{width:280}}).setOrigin(.5).setAlpha(0);this.caption=this.add.text(0,0,'',{fontFamily:'monospace',fontSize:'11px',color:'#e4c9ab',align:'center'}).setOrigin(.5);this.vignette=this.add.graphics();this.vignette.setDepth(-1);
   this.scale.on('resize',()=>this.layout());this.layout();this.hooks.ready();this.heartAt=0;this.ambient=null;
  }
  layout(){const w=this.scale.width,h=this.scale.height;this.notice.setPosition(w/2,h*.27);this.notice.setWordWrapWidth(Math.max(140,Math.min(420,w-56)));this.caption.setPosition(w/2,h*.76);this.vignette.clear();for(let i=0;i<11;i++){this.vignette.lineStyle(Math.max(w,h)*.014,0x090507,.055);this.vignette.strokeRect(i*9,i*9,w-i*18,h-i*18);}}
- play(k: SoundKind,volume=.3){if(this.cache.audio.exists(k))this.sound.play(k,{volume});}
+ play(k: SoundKind,volume=.3,pan=0){if(this.cache.audio.exists(k))this.sound.play(k,{volume,pan});}
  message(text: string){this.tweens.killTweensOf(this.notice);this.notice.setText(text).setAlpha(1);this.tweens.add({targets:this.notice,alpha:0,delay:3200,duration:650});}
  begin(){if(this.ambient){this.ambient.stop();this.ambient.destroy();this.ambient=null;}if(this.cache.audio.exists('ambience')){this.ambient=this.sound.add('ambience',{loop:true,volume:.38});this.ambient.play();}this.heartAt=0;this.ambientAt=9;this.message('Trouve les pages. Évite le bruit.');}
  end(won: boolean){if(this.ambient){this.ambient.stop();this.ambient.destroy();this.ambient=null;}if(!won)this.play('sting',.65);this.g.clear();this.notice.setAlpha(0);this.caption.setText('');}

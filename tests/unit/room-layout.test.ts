@@ -136,6 +136,8 @@ test('furnished environment connects all rooms and mission targets and lights ea
       assert.ok(hit && Math.abs(hit.point.y-item.position.y)<1e-5,'unsupported or intersecting '+item.name+' at '+item.position.toArray());
     }
   }
+  assert.equal(lights.filter(l => l.fault !== null).length, 6);
+  assert.ok(lights.filter(l => l.fault === null).length > lights.length / 2);
   const shadowCasters = scene.children.filter(child => child instanceof THREE.Mesh && child.castShadow);
   assert.equal(shadowCasters.length, buildRoomWalls().length);
 });

@@ -6,8 +6,9 @@ import { clamp } from '../math.ts';
 import type { Collider } from '../domain/collision-world.ts';
 import { buildRoomWalls, roomAt, WALL_HEIGHT } from '../domain/room-layout.ts';
 import { restaurantDecor, roomDecorItems, validateRestaurantDecor, type DecorItem } from '../domain/room-decor.ts';
+import { LampFault, isFaultyFixture } from '../domain/lamp-fault.ts';
 import { canvasContext } from './canvas-context.ts';
-export interface WorldLight { light: THREE.PointLight; base: number; phase: number; roomId: number }
+export interface WorldLight { light: THREE.PointLight; base: number; fault: LampFault | null; roomId: number }
 interface Wall { x:number; y:number; z:number; w:number; h:number; d:number }
 
 // Three.js adapter: builds the static world and supplies collision geometry.
@@ -119,7 +120,7 @@ function createEnvironment(){
   l.shadow.autoUpdate=false;l.shadow.needsUpdate=true;
   l.visible=false;
   scene.add(l);
-  lights.push({light:l,base:intensity*65,phase:lights.length*1.73,roomId:room.id});
+  lights.push({light:l,base:intensity*65,fault:isFaultyFixture({x,z}) ? new LampFault() : null,roomId:room.id});
   const shade=new THREE.Mesh(new THREE.CylinderGeometry(.48,.62,.16,12),mats.gold);
   shade.position.set(x,5.72,z);scene.add(shade);
   block(.055,.22,.055,x,5.91,z,mats.dark,false);

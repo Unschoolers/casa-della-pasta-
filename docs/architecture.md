@@ -28,6 +28,12 @@ Phase 3 : `domain/room-decor.ts` contient un catalogue typé des 30 pièces. Cha
 
 Les tests du domaine couvrent le catalogue et les cas invalides. Le test du décor réel vérifie en plus que les colliders rendus restent dans les empreintes déclarées, que les 49 passages et les objectifs sont accessibles et que les couverts correspondent aux places assises. Les empreintes sont conservatrices : elles ne remplacent pas une vérification visuelle des accessoires internes à un preset.
 
+## Pannes électriques
+
+Seuls six luminaires identifiés par leurs coordonnées sont défectueux; les autres restent stables. `domain/lamp-fault.ts` possède un état indépendant par luminaire (stable, baisse de tension, coupure, tentative de reprise, récupération). Les durées varient de manière aléatoire à chaque transition et chaque partie. Les coupures principales durent 2 à 6 secondes, avec au maximum une tentative ratée supplémentaire; les transitions ne produisent pas de stroboscope périodique. Le modèle est indépendant du rendu et reçoit une source aléatoire injectable pour les tests.
+
+L'orchestration avance les pannes même hors du champ de vision, conserve au plus trois sources actives et ne recalcule pas les ombres statiques. Le son de contact est bref, déclenché uniquement aux transitions, atténué par la distance et les murs, et panoramiqué selon l'orientation du joueur. Le son le plus audible est sélectionné si plusieurs transitions coïncident.
+
 ## Règles de développement
 
 - Les nouvelles règles sont en TypeScript strict, testables avec Node sans WebGL.

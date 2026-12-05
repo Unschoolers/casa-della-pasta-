@@ -5,7 +5,10 @@ test('production build boots both renderers and accepts gameplay input', async (
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
-  await expect(page.locator('#app-version')).toHaveText(`v${version}`);
+  const expectedVersion = process.env.GITHUB_ACTIONS === 'true'
+    ? `v${version} · build ${process.env.GITHUB_RUN_NUMBER}.${process.env.GITHUB_RUN_ATTEMPT} · ${process.env.GITHUB_SHA?.slice(0, 7)}`
+    : `v${version} · local`;
+  await expect(page.locator('#app-version')).toHaveText(expectedVersion);
   await expect(page.locator('#app-version')).toBeVisible();
   const start = page.locator('#start-btn');
   await expect(start).toHaveText('ENTRER', { timeout: 90000 });

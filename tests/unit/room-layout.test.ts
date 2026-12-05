@@ -6,6 +6,7 @@ import { NavigationGrid } from '../../src/domain/navigation-grid.ts';
 import { buildRoomWalls, roomAt, rooms, roomOpenings, OPENING_WIDTH, OPENING_HEIGHT, WALL_HEIGHT } from '../../src/domain/room-layout.ts';
 import { ENEMY_SPAWN } from '../../src/domain/enemy.ts';
 import { PAGES, EXIT } from '../../src/domain/mission.ts';
+import { RENDER_QUALITY } from '../../src/infrastructure/render-quality.ts';
 import { createEnvironmentView, type WorldLight } from '../../src/infrastructure/environment-view.ts';
 
 test('every shared wall has a single narrow opening and a ceiling-height lintel', () => {
@@ -131,5 +132,9 @@ test('furnished environment connects all rooms and mission targets and lights ea
     }
   }
   const shadowCasters = scene.children.filter(child => child instanceof THREE.Mesh && child.castShadow);
-  assert.equal(shadowCasters.length, buildRoomWalls().length);
+  assert.ok(shadowCasters.length > buildRoomWalls().length, 'furniture must cast real shadows');
+  assert.ok(lights.every(l=>l.light.shadow.mapSize.x === RENDER_QUALITY.pointShadowSize));
+  for(const table of tables)table.traverse(object=>{
+    if(object instanceof THREE.Mesh)assert.ok(object.castShadow && object.receiveShadow);
+  });
 });

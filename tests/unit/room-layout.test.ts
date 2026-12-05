@@ -68,6 +68,8 @@ test('furnished environment connects all rooms and mission targets and lights ea
     assert.ok(Math.hypot(body.x - opening.x - dx, body.z - opening.z - dz) < 1e-8,
       'blocked doorway: ' + JSON.stringify(opening));
   }
+  assert.equal(lights.filter(l => l.fault !== null).length, 6);
+  assert.ok(lights.filter(l => l.fault === null).length > lights.length / 2);
   for (const room of rooms) {
     assert.equal(roomAt(room.x, room.z)?.id, room.id);
     assert.ok(lights.some(l => l.roomId === room.id && l.light.castShadow), 'unlit room ' + room.id);

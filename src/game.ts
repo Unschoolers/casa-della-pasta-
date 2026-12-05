@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CollisionWorld, type Collider } from './domain/collision-world.ts';
 import { NavigationGrid } from './domain/navigation-grid.ts';
 import { zoneAt } from './domain/zones.ts';
+import { electricalSound } from './domain/lamp-fault.ts';
 import { roomAt } from './domain/room-layout.ts';
 import { Enemy } from './domain/enemy.ts';
 import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interaction } from './domain/mission.ts';
@@ -120,7 +121,8 @@ export function init() {
     camera.position.set(spawn.x, playerHeight, spawn.z);
     torch.classList.remove('off');
     enemy.reset(); mission.enemy.root.position.set(enemy.position.x,0,enemy.position.z); mission.enemy.root.visible = false;
-    nearby = null; updateObjective(); updateZone(); updateLighting(); screen.style.display = 'none'; director.begin();
+    for (const l of lights) l.fault?.reset();
+    nearby = null; updateObjective(); updateZone(); updateLighting(0); screen.style.display = 'none'; director.begin();
   }
   function finish(won: boolean) {
     if (!session.finish(won)) return;
@@ -152,25 +154,32 @@ export function init() {
     }
     session.setThreat(result.threat); if (result.caught) finish(false);
   }
-  function updateLighting() {
+  function updateLighting(delta: number) {
     const p = camera.position;
     const room = roomAt(p.x,p.z);
     const sorted = lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>
       Number(b.l.roomId===room?.id)-Number(a.l.roomId===room?.id) || a.d-b.d);
     // Prioritize the current room, with nearby fixtures visible through openings.
     const active = new Set(sorted.slice(0,3).map(o=>o.l));
+    let loudest = { volume: 0, pan: 0 };
     for (const l of lights) {
       l.light.visible = active.has(l);
-      const t = session.elapsed+l.phase, flicker = Math.sin(t*2.3)*.09+Math.sin(t*17)*.04;
-      const outage = Math.sin(t*.9+l.phase)>.965?.16:1;
-      l.light.intensity = l.base*(.78+flicker)*outage;
+      const fault = l.fault?.advance(delta);
+      // Keep the normal exposure and the existing shadow/light budget.
+      l.light.intensity = l.base * .78 * (fault?.intensity ?? 1);
+      if (fault?.crackle) {
+        const source = l.light.position;
+        const sound = electricalSound(p, source, input.yaw, collision.clearLine(p, source, true));
+        if (sound.volume > loudest.volume) loudest = sound;
+      }
     }
+    if (loudest.volume > .01) director.play('electric', loudest.volume, loudest.pan);
   }
   function tick(delta: number): HudState | null {
     if (!session.isPlaying) { render(); return null; }
     session.advanceTime(delta); updateMovement(delta); updateEnemy(delta);
     if (!session.isPlaying) return null;
-    updateInteraction(); updateLighting();
+    updateInteraction(); updateLighting(delta);
     const target = nextPage(session) ?? EXIT;
     const direction = Math.atan2(-(target.x-camera.position.x),-(target.z-camera.position.z))-input.yaw;
     return { elapsed:session.elapsed,threat:session.threat,stamina:session.stamina,battery:session.battery,nearby:!!nearby,direction };

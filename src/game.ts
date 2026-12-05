@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CollisionWorld, type Collider } from './domain/collision-world.ts';
 import { NavigationGrid } from './domain/navigation-grid.ts';
 import { zoneAt } from './domain/zones.ts';
+import { roomAt } from './domain/room-layout.ts';
 import { Enemy } from './domain/enemy.ts';
 import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interaction } from './domain/mission.ts';
 import { GameSession } from './domain/game-session.ts';
@@ -36,10 +37,17 @@ export function init() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
+  renderer.shadowMap.enabled = true;
   Object.assign(renderer.domElement.style, { position: 'fixed', inset: '0', zIndex: '0' });
   document.body.appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0x68637a, 0x32241c, .65 * Math.PI));
+  scene.add(new THREE.HemisphereLight(0x68637a, 0x32241c, .22 * Math.PI));
   const flashlight = new THREE.SpotLight(0xffe4bd, 72, 27, Math.PI / 6, .65, 2);
+  flashlight.castShadow = true;
+  flashlight.shadow.mapSize.set(512, 512);
+  flashlight.shadow.camera.near = .1;
+  flashlight.shadow.camera.far = 27;
+  flashlight.shadow.bias = -.001;
+  flashlight.shadow.normalBias = .04;
   flashlight.position.set(0, 0, 0);
   flashlight.target.position.set(0, 0, -10);
   camera.add(flashlight, flashlight.target);
@@ -112,7 +120,7 @@ export function init() {
     camera.position.set(spawn.x, playerHeight, spawn.z);
     torch.classList.remove('off');
     enemy.reset(); mission.enemy.root.position.set(enemy.position.x,0,enemy.position.z); mission.enemy.root.visible = false;
-    nearby = null; updateObjective(); updateZone(); screen.style.display = 'none'; director.begin();
+    nearby = null; updateObjective(); updateZone(); updateLighting(); screen.style.display = 'none'; director.begin();
   }
   function finish(won: boolean) {
     if (!session.finish(won)) return;
@@ -146,8 +154,11 @@ export function init() {
   }
   function updateLighting() {
     const p = camera.position;
-    const sorted = lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>a.d-b.d);
-    const active = new Set(sorted.slice(0,5).map(o=>o.l));
+    const room = roomAt(p.x,p.z);
+    const sorted = lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>
+      Number(b.l.roomId===room?.id)-Number(a.l.roomId===room?.id) || a.d-b.d);
+    // Prioritize the current room, with nearby fixtures visible through openings.
+    const active = new Set(sorted.slice(0,3).map(o=>o.l));
     for (const l of lights) {
       l.light.visible = active.has(l);
       const t = session.elapsed+l.phase, flicker = Math.sin(t*2.3)*.09+Math.sin(t*17)*.04;

@@ -1,0 +1,169 @@
+import Phaser from 'phaser';
+import * as THREE from 'three';
+import { CollisionWorld, type Collider } from './domain/collision-world.ts';
+import { NavigationGrid } from './domain/navigation-grid.ts';
+import { zoneAt } from './domain/zones.ts';
+import { Enemy } from './domain/enemy.ts';
+import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interaction } from './domain/mission.ts';
+import { GameSession } from './domain/game-session.ts';
+import { createEnvironmentView, type WorldLight } from './infrastructure/environment-view.ts';
+import { createMissionView } from './infrastructure/mission-view.ts';
+import { bindInput } from './infrastructure/input-controller.ts';
+import { HorrorDirector, type HudState } from './infrastructure/horror-director.ts';
+
+function element(id: string): HTMLElement {
+  const value = document.getElementById(id);
+  if (!value) throw new Error('Missing element: ' + id);
+  return value;
+}
+
+function button(id: string): HTMLButtonElement {
+  const value = element(id);
+  if (!(value instanceof HTMLButtonElement)) throw new Error('Expected button: ' + id);
+  return value;
+}
+
+export function init() {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x020204);
+  scene.fog = new THREE.FogExp2(0x080709, .047);
+  const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .1, 300);
+  const playerHeight = 1.7, spawn = { x: 4, z: 0 };
+  camera.position.set(spawn.x, playerHeight, spawn.z);
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  Object.assign(renderer.domElement.style, { position: 'fixed', inset: '0', zIndex: '0' });
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0x68637a, 0x32241c, .65 * Math.PI));
+  const flashlight = new THREE.SpotLight(0xffe4bd, 72, 27, Math.PI / 6, .65, 2);
+  flashlight.position.set(0, 0, 0);
+  flashlight.target.position.set(0, 0, -10);
+  camera.add(flashlight, flashlight.target);
+  scene.add(camera);
+  const colliders: Collider[] = [], lights: WorldLight[] = [];
+  const environment = createEnvironmentView(scene, renderer, colliders, lights);
+  const mission = createMissionView(scene);
+  const collision = new CollisionWorld(colliders);
+  const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
+  environment.addContactShadows();
+  const session = new GameSession(PAGES.length), enemy = new Enemy();
+  const world = {
+    clearLine: collision.clearLine.bind(collision),
+    moveBody: collision.moveBody.bind(collision),
+    findPath: navigation.findPath.bind(navigation),
+  };
+  const zone = element('zone-indicator'), torch = element('flashlight-btn'), interactButton = element('interact-btn');
+  const startButton = button('start-btn');
+  const screen = element('start-screen'), objective = element('objective');
+  let nearby: Interaction | null = null, lastZone = '';
+  const director = new HorrorDirector({ ready, tick, render });
+  const input = bindInput({
+    joystick: element('joystick'), stick: element('stick'), canvas: renderer.domElement,
+    torch, run: element('run-btn'), interact: interactButton, start: startButton,
+  }, {
+    isPlaying: () => session.isPlaying, toggleTorch, interact, start: startGame,
+    look: (yaw, pitch) => camera.rotation.set(pitch, yaw, 0, 'YXZ'),
+  });
+  function ready() {
+    session.ready(); startButton.disabled = false; startButton.textContent = 'ENTRER';
+  }
+  function render() { renderer.render(scene, camera); }
+  function resize() {
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  }
+  function updateZone() {
+    const name = zoneAt(camera.position.x, camera.position.z);
+    if (name !== lastZone) { lastZone = name; zone.textContent = name; }
+  }
+  function updateObjective() {
+    const next = nextPage(session);
+    objective.textContent = next ? `${session.collected}/${PAGES.length} pages · ${next.hint}` : '3/3 pages · Retourne à la sortie du hall';
+  }
+  function updateInteraction() {
+    nearby = nearestInteraction(camera.position, session, (a,b) => collision.clearLine(a,b,true));
+    interactButton.classList.toggle('ready', !!nearby);
+    interactButton.textContent = nearby?.kind === 'exit' ? 'SORTIE' : 'FOUILLER';
+  }
+  function toggleTorch() {
+    if (!session.toggleTorch()) return;
+    torch.classList.toggle('off', !session.flashlightOn); director.play('click', .25);
+  }
+  function interact() {
+    const target = nearby, result = interactWith(session, target);
+    if (result === 'locked') director.message('La serrure résiste. Il manque des pages.');
+    if (result === 'escaped') finish(true);
+    if (result !== 'collected' || target?.kind !== 'page') return;
+    const mesh = mission.pages.get(target.name);
+    if (!mesh) throw new Error('Missing page view: ' + target.name);
+    mesh.visible = false;
+    director.play('paper', .55);
+    director.message(session.canEscape ? 'La recette est complète. RETOURNE AU HALL.' : 'Page ' + session.collected + ' / 3. Quelque chose a entendu…');
+    enemy.hearPage(camera.position); nearby = null; updateObjective(); updateInteraction();
+  }
+  function startGame() {
+    if (!session.start()) return;
+    input.clear(); input.resetLook();
+    for (const mesh of mission.pages.values()) mesh.visible = true;
+    camera.position.set(spawn.x, playerHeight, spawn.z);
+    torch.classList.remove('off');
+    enemy.reset(); mission.enemy.root.position.set(enemy.position.x,0,enemy.position.z); mission.enemy.root.visible = false;
+    nearby = null; updateObjective(); updateZone(); screen.style.display = 'none'; director.begin();
+  }
+  function finish(won: boolean) {
+    if (!session.finish(won)) return;
+    input.clear(); interactButton.classList.remove('ready'); director.end(won);
+    element('subtitle').textContent = won ? 'TU AS SURVÉCU' : 'IL T’A TROUVÉ';
+    element('intro').textContent = won ? `Tu as quitté la maison avec les trois pages. Temps : ${Math.floor(session.elapsed/60)} min ${Math.floor(session.elapsed%60)} s.` : `Tu n'aurais jamais dû entrer. Pages retrouvées : ${session.collected}/3.`;
+    startButton.textContent = 'RECOMMENCER'; screen.style.display = 'flex';
+  }
+  function updateMovement(delta: number) {
+    const { forward, sideways, magnitude, wantsRun } = input.movement(), yaw = input.yaw;
+    const speed = session.movementSpeed(wantsRun,magnitude) * delta, {x,z} = camera.position;
+    collision.moveBody(camera.position,(-Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,(-Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed);
+    const footstep = session.completeMovement(delta,Math.hypot(camera.position.x-x,camera.position.z-z));
+    if (footstep !== null) director.play('step',footstep);
+    flashlight.intensity = session.torchIntensity(); camera.position.y = playerHeight; updateZone();
+  }
+  function updateEnemy(delta: number) {
+    const result = enemy.update(delta,{position:camera.position,elapsed:session.elapsed,flashlightOn:session.flashlightOn,moving:session.moving,running:session.running,collected:session.collected},world);
+    const view = mission.enemy;
+    view.root.visible = result.visible;
+    view.root.position.set(enemy.position.x,0,enemy.position.z);
+    if (result.animated) {
+      view.root.rotation.y = enemy.yaw;
+      for (let i=0;i<2;i++) {
+        view.legs[i].rotation.x = Math.sin(enemy.phase+i*Math.PI)*.46;
+        view.arms[i].rotation.x = -Math.sin(enemy.phase+i*Math.PI)*.33;
+      }
+      view.body.position.y = Math.abs(Math.sin(enemy.phase))*.025;
+    }
+    session.setThreat(result.threat); if (result.caught) finish(false);
+  }
+  function updateLighting() {
+    const p = camera.position;
+    const sorted = lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>a.d-b.d);
+    const active = new Set(sorted.slice(0,5).map(o=>o.l));
+    for (const l of lights) {
+      l.light.visible = active.has(l);
+      const t = session.elapsed+l.phase, flicker = Math.sin(t*2.3)*.09+Math.sin(t*17)*.04;
+      const outage = Math.sin(t*.9+l.phase)>.965?.16:1;
+      l.light.intensity = l.base*(.78+flicker)*outage;
+    }
+  }
+  function tick(delta: number): HudState | null {
+    if (!session.isPlaying) { render(); return null; }
+    session.advanceTime(delta); updateMovement(delta); updateEnemy(delta);
+    if (!session.isPlaying) return null;
+    updateInteraction(); updateLighting();
+    const target = nextPage(session) ?? EXIT;
+    const direction = Math.atan2(-(target.x-camera.position.x),-(target.z-camera.position.z))-input.yaw;
+    return { elapsed:session.elapsed,threat:session.threat,stamina:session.stamina,battery:session.battery,nearby:!!nearby,direction };
+  }
+  window.addEventListener('resize',resize);
+  new Phaser.Game({type:Phaser.WEBGL,parent:'phaser-hud',transparent:true,width:innerWidth,height:innerHeight,scale:{mode:Phaser.Scale.RESIZE},input:{keyboard:false,mouse:false,touch:false},audio:{disableWebAudio:false},scene:director,render:{antialias:true},fps:{target:60}});
+}

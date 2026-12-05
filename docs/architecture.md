@@ -3,25 +3,14 @@
 ## Direction des dépendances
 
 ```
-main.ts (composition)
-  -> game.js (orchestration historique)
-      -> domain/ (règles de jeu en TypeScript pur)
-      -> infrastructure/ (adaptateurs Three.js)
-      -> Phaser / DOM (présentation et entrées, encore dans game.js)
+main.ts -> game.ts (composition et orchestration)
+            -> domain/ (TypeScript pur)
+            -> infrastructure/ (Three.js, Phaser, DOM)
 ```
 
-Le domaine ne dépend ni de Phaser, ni de Three.js, ni du DOM. Les coordonnées sont des objets structurels `{ x, z }`, sans référence au moteur graphique.
+Le domaine ne dépend ni du DOM ni des moteurs graphiques. Les règles de session, de collision, de navigation, de zones, de mission et de comportement de l'ennemi sont isolées. Enemy reçoit un port structurel pour la visibilité, le déplacement et la navigation.
 
-## Domaine
-
-- **GameSession** : état de la partie, transition de fin, inventaire des pages, endurance, batterie, torche, pas. Les propriétés sont accessibles en lecture; les mutations passent par des opérations explicites.
-- **CollisionWorld** : règles de collision, déplacements par sous-pas et lignes de visibilité. La liste de colliders est remplie lors de la construction du décor.
-- **NavigationGrid** : grille de navigation et recherche de chemin BFS; dépend seulement d'une fonction de traversabilité.
-- **zones** : correspondance entre position et zone.
-
-## Infrastructure et orchestration
-
-`infrastructure/environment-view.js` construit le décor Three.js, les lumières et ombres de contact. Il ne décide pas des règles de déplacement. Le contrôleur existant assemble les adaptateurs et appelle le domaine. Le HUD lit les données de la session.
+L'adaptateur d'entrée combine clavier et tactile; HorrorDirector reçoit un état de HUD et des callbacks de cycle de vie. Les vues Three.js construisent le décor et la mission. L'état de jeu est local à init(), et les sources utilisent TypeScript strict.
 
 ## Règles de développement
 
@@ -34,8 +23,6 @@ Le domaine ne dépend ni de Phaser, ni de Three.js, ni du DOM. Les coordonnées 
 
 ## Étapes suivantes
 
-1. Extraire le comportement de l'ennemi et les règles d'interaction de l'orchestration.
-2. Séparer le contrôleur des entrées, l'adaptateur HUD/audio Phaser et les vues de mission Three.js.
-3. Migrer les adaptateurs et l'orchestrateur vers TypeScript strict, retirer les derniers états globaux et ajouter des tests d'intégration ciblés.
+Valider les performances et le rendu sur appareils réels, puis améliorer les tests d'intégration sans multiplier les tests navigateur.
 
 Pas de framework DDD, bus d'événements ou dépôt artificiel : privilégier des frontières simples adaptées au jeu.

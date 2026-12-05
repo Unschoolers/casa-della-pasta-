@@ -24,8 +24,8 @@ test('every shared wall has a single narrow opening and a ceiling-height lintel'
     const lintel = walls.find(wall => !wall.blocksMovement && wall.x === opening.x && wall.z === opening.z);
     assert.ok(lintel);
     assert.ok(Math.abs((horizontal ? lintel.halfW : lintel.halfD) * 2 - OPENING_WIDTH) < 1e-9);
-    assert.equal(lintel.y - lintel.height / 2, OPENING_HEIGHT);
-    assert.equal(lintel.y + lintel.height / 2, WALL_HEIGHT);
+    assert.ok(Math.abs(lintel.y - lintel.height / 2 - OPENING_HEIGHT) < 1e-9);
+    assert.ok(Math.abs(lintel.y + lintel.height / 2 - WALL_HEIGHT) < 1e-9);
     for (const radius of [.45, .43]) {
       const body = point(-2);
       world.moveBody(body, horizontal ? 0 : 4, horizontal ? 4 : 0, radius);

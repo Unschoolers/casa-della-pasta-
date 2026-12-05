@@ -1,16 +1,73 @@
 import type * as THREE from 'three';
+import { roomAt } from '../domain/room-layout.ts';
+import { FrameHistory, type FrameTrace } from './frame-history.ts';
+import { createGpuTimer } from './gpu-timer.ts';
 import type { WarmupStats } from './render-warmup.ts';
 import { createSurfaceIsolation, isDebugEnabled, type SurfaceDebugMode } from './surface-isolation.ts';
 
 export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:readonly {light:THREE.PointLight}[],
   batching:{sourceMeshes:number;sourceDraws:number;batches:number}, scene:THREE.Scene,
-  camera:THREE.PerspectiveCamera, invalidateShadows:()=>void) {
+  camera:THREE.PerspectiveCamera, invalidateShadows:()=>void, flashlight:THREE.SpotLight) {
   const isDebug=isDebugEnabled(location.search);
   const isolation=isDebug?createSurfaceIsolation(scene):null;
   const gl=renderer.getContext(),maxTextures=renderer.capabilities.maxTextures;
   const adapterInfo=isDebug?gl.getExtension('WEBGL_debug_renderer_info'):null;
   const gpu=isDebug?String(gl.getParameter(adapterInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)):'not requested';
+  const recorder=new FrameHistory();
+  const gpuTimer=createGpuTimer(gl,isDebug);
+  const lightCatalog=lights.map(({light},id)=>({id,position:light.position.toArray(),
+    roomId:roomAt(light.position.x,light.position.z)?.id??null,
+    distance:light.distance,castShadow:light.castShadow,shadowSize:light.shadow.mapSize.toArray()}));
+  let current:FrameTrace|null=null,frameId=0,previousStart:number|null=null;
+  let phase='warmupOrIdle',phaseStarted=0;
   let warmup:WarmupStats|null=null;
+  function stage(next:string){
+    if(!current)return;
+    const now=performance.now();
+    current.phases[phase]=(current.phases[phase]??0)+now-phaseStarted;
+    phase=next;phaseStarted=now;
+  }
+  function beginFrame(){
+    if(!isDebug)return;
+    const now=performance.now();
+    current={id:++frameId,startedMs:now,intervalMs:previousStart===null?null:now-previousStart,
+      roomId:null,position:[],rotation:[],phases:{},cpuMs:0,activeLights:[],activeShadows:[],pendingShadows:[],
+      completedShadows:[],torchShadowPending:false,programsBefore:0,programsAfter:0,
+      texturesBefore:0,texturesAfter:0,drawCalls:0,triangles:0,gpuMs:null,roomChanged:false,lightsChanged:false};
+    previousStart=now;phase='simulation';phaseStarted=now;
+  }
+  function beforeRender(){
+    if(!current)return;
+    stage('diagnosticBeforeRender');
+    const {x,y,z}=camera.position;
+    current.position=[x,y,z];current.rotation=[camera.rotation.x,camera.rotation.y,camera.rotation.z];
+    current.roomId=roomAt(x,z)?.id??null;
+    for(const [id,{light}] of lights.entries()){
+      if(!light.visible)continue;
+      current.activeLights.push(id);
+      if(!light.castShadow)continue;
+      current.activeShadows.push(id);
+      if(renderer.shadowMap.enabled&&(light.shadow.autoUpdate||light.shadow.needsUpdate||!light.shadow.map))
+        current.pendingShadows.push(id);
+    }
+    current.torchShadowPending=renderer.shadowMap.enabled&&
+      (flashlight.shadow.autoUpdate||flashlight.shadow.needsUpdate||!flashlight.shadow.map);
+    current.programsBefore=renderer.info.programs?.length??0;
+    current.texturesBefore=renderer.info.memory.textures;
+    gpuTimer.begin();stage('threeRender');
+  }
+  function afterRender(){
+    if(!current)return;
+    stage('diagnosticAfterRender');
+    gpuTimer.end(current);
+    current.programsAfter=renderer.info.programs?.length??0;
+    current.texturesAfter=renderer.info.memory.textures;
+    current.drawCalls=renderer.info.render.calls;current.triangles=renderer.info.render.triangles;
+    current.completedShadows=current.pendingShadows.filter(id=>!lights[id].light.shadow.needsUpdate&&!!lights[id].light.shadow.map);
+    stage('complete');
+    current.cpuMs=performance.now()-current.startedMs;
+    recorder.push(current);current=null;phase='idle';
+  }
   let status='OK',lastUpdate=-Infinity,lastFrame=0,frames=0,frameTotal=0,frameMax=0;
   let fps=0,frameMs=0,worstFrameMs=0;
   const panel=isDebug?document.createElement('details'):null;
@@ -31,17 +88,17 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       programs:programs?.length??0,contextLost:gl.isContextLost(),status};
   }
   const history:ReturnType<typeof snapshot>[]=[];
-  const errors:{timeMs:number;kind:string;details:unknown;state:ReturnType<typeof snapshot>}[]=[];
+  const errors:{timeMs:number;kind:string;details:unknown;state:ReturnType<typeof snapshot>;frameId:number|null;phase:string;frame:FrameTrace|null}[]=[];
   function recordError(kind:string,details:unknown){
     status=kind;
-    const entry={timeMs:Math.round(performance.now()),kind,details,state:snapshot()};
-    errors.push(entry);if(errors.length>12)errors.shift();
+    const entry={timeMs:Math.round(performance.now()),kind,details,state:snapshot(),frameId:current?.id??null,phase,frame:current};
+    errors.push(entry);if(errors.length>64)errors.shift();
     console.error('THREE WebGL '+kind,entry);
     if(readout)readout.textContent=JSON.stringify(entry.state,null,2);
   }
   function capture(){
-    const report={schema:1,build:document.getElementById('app-version')?.textContent??'unknown',
-      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors};
+    const report={schema:2,build:document.getElementById('app-version')?.textContent??'unknown',
+      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors,frameTrace:recorder.export(),lightCatalog,gpuTimer:gpuTimer.stats()};
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='casa-render-diagnostics-'+Date.now()+'.json';
     document.body.appendChild(link);link.click();link.remove();
@@ -93,11 +150,12 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       fragment:context.getShaderInfoLog(fragment),
     });
   };
-  renderer.domElement.addEventListener('webglcontextlost',()=>recordError('CONTEXT LOST',null));
+  renderer.domElement.addEventListener('webglcontextlost',()=>{gpuTimer.contextLost();recordError('CONTEXT LOST',null);});
   renderer.domElement.addEventListener('webglcontextrestored',()=>{
-    status='CONTEXT RESTORED';console.info('THREE WebGL context restored',snapshot());
+    gpuTimer.contextRestored();status='CONTEXT RESTORED';console.info('THREE WebGL context restored',snapshot());
   });
   return {
+    beginFrame,stage,beforeRender,afterRender,
     setWarmupStats(stats:WarmupStats){warmup=stats;},
     update(now:number){
       if(!panel||!readout)return;
@@ -109,7 +167,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       const values=snapshot();history.push(values);if(history.length>120)history.shift();
       // The full report retains light positions; the live panel stays compact.
       const {activeLights,...compact}=values;
-      readout.textContent=JSON.stringify({...compact,activeLightCount:activeLights.length},null,2);
+      if(panel.open)readout.textContent=JSON.stringify({...compact,activeLightCount:activeLights.length,gpuTiming:gpuTimer.stats()},null,2);
     },
   };
 }

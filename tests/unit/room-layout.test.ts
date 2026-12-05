@@ -89,6 +89,28 @@ test('furnished environment connects all rooms and mission targets and lights ea
     }
     assert.ok(candidates.some(point => grid.findPath(spawn,point).length > 0), 'unreachable mission target ' + target.kind);
   }
+  // Check all actual chair and tableware instances, not just isolated examples.
+  scene.updateMatrixWorld(true);
+  const tables = scene.children.filter(child => child.name === 'dining-table');
+  const chairs = scene.children.filter(child => child.name === 'chair');
+  assert.ok(chairs.length > 0);
+  for (const chair of chairs) {
+    const nearest = tables.reduce((a,b) => a.position.distanceToSquared(chair.position) < b.position.distanceToSquared(chair.position) ? a : b);
+    const direction = nearest.position.clone().sub(chair.position).normalize();
+    const front = new THREE.Vector3(0,0,-1).transformDirection(chair.matrixWorld);
+    assert.ok(front.dot(direction) > .999, 'misoriented chair at ' + chair.position.toArray());
+  }
+  const tableware = scene.children.filter(child => ['plate','glass','bottle'].includes(child.name));
+  assert.ok(tableware.length > 0);
+  const supports = scene.children.filter(child => !tableware.includes(child));
+  for (const item of tableware) {
+    const radius = item.name === 'plate' ? .34 : item.name === 'glass' ? .105 : .14;
+    for (const [dx,dz] of [[0,0],[radius*.9,0],[-radius*.9,0],[0,radius*.9],[0,-radius*.9]]) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(item.position.x+dx,item.position.y+.6,item.position.z+dz),new THREE.Vector3(0,-1,0));
+      const hit = ray.intersectObjects(supports,true)[0];
+      assert.ok(hit && Math.abs(hit.point.y-item.position.y)<1e-5,'unsupported or intersecting '+item.name+' at '+item.position.toArray());
+    }
+  }
   const shadowCasters = scene.children.filter(child => child instanceof THREE.Mesh && child.castShadow);
   assert.equal(shadowCasters.length, buildRoomWalls().length);
 });

@@ -1,7 +1,5 @@
 import type { Point } from './collision-world.ts';
-import { DINING_TABLE_HEIGHT, SIDE_TABLE_HEIGHT, fitsOnSurface, type SupportSurface } from './furniture-placement.ts';
-
-export const TABLEWARE_RADII = { plate: .34, glass: .105, bottle: .14 } as const;
+import { DINING_TABLE_HEIGHT, SIDE_TABLE_HEIGHT, TABLEWARE_RADII, fitsOnSurface, type SupportSurface } from './furniture-placement.ts';
 
 export type SeatAxis = 'x' | 'z';
 export interface TableSetting {

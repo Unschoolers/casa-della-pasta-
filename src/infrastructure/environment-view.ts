@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { clamp } from '../math.ts';
 import type { Collider } from '../domain/collision-world.ts';
+import { buildRoomWalls, roomAt, rooms, WALL_HEIGHT } from '../domain/room-layout.ts';
 import { canvasContext } from './canvas-context.ts';
-export interface WorldLight { light: THREE.PointLight; base: number; phase: number }
+export interface WorldLight { light: THREE.PointLight; base: number; phase: number; roomId: number }
 interface Wall { x:number; y:number; z:number; w:number; h:number; d:number }
 
 // Three.js adapter: builds the static world and supplies collision geometry.
@@ -83,6 +84,7 @@ function createWall(w:number,h:number,d:number,x:number,y:number,z:number,blocks
    wallpaperMaterial(w,h), wallpaperMaterial(w,h)
  ]);
  wall.position.set(x,y,z);
+ wall.castShadow=true;wall.receiveShadow=true;
  scene.add(wall);
  wallMeshes.push({x,y,z,w,h,d});if(blocksPlayer) colliders.push({x,z,halfW:w/2,halfD:d/2,wall:true});
  return wall;
@@ -92,23 +94,31 @@ function createEnvironment(){
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({map:floorTexture(),color:0x99918a,roughness:.94}));
  floor.rotation.x=-Math.PI/2;scene.add(floor);
  const ceiling=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({color:0x090807,side:THREE.DoubleSide}));
- ceiling.rotation.x=Math.PI/2;ceiling.position.y=6;scene.add(ceiling);
+ ceiling.rotation.x=Math.PI/2;ceiling.position.y=WALL_HEIGHT;scene.add(ceiling);
 
- createWall(120,6,1,0,3,-60);createWall(120,6,1,0,3,60);createWall(1,6,120,-60,3,0);createWall(1,6,120,60,3,0);
-
- const DOOR_WIDTH=3.2, DOOR_HEIGHT=2.9, WALL_HEIGHT=6;
- const xb=[-48,-34,-18,-4,12,30,48], zb=[-48,-30,-12,8,28,48];
- function wallH(z:number,x1:number,x2:number){const mid=(x1+x2)/2,l=mid-DOOR_WIDTH/2,r=mid+DOOR_WIDTH/2;if(l>x1)createWall(l-x1,WALL_HEIGHT,1,(x1+l)/2,3,z);createWall(DOOR_WIDTH,WALL_HEIGHT-DOOR_HEIGHT,1,mid,(WALL_HEIGHT+DOOR_HEIGHT)/2,z,false);if(r<x2)createWall(x2-r,WALL_HEIGHT,1,(r+x2)/2,3,z);}
- function wallV(x:number,z1:number,z2:number){const mid=(z1+z2)/2,n=mid-DOOR_WIDTH/2,f=mid+DOOR_WIDTH/2;if(n>z1)createWall(1,WALL_HEIGHT,n-z1,x,3,(z1+n)/2);createWall(1,WALL_HEIGHT-DOOR_HEIGHT,DOOR_WIDTH,x,(WALL_HEIGHT+DOOR_HEIGHT)/2,mid,false);if(f<z2)createWall(1,WALL_HEIGHT,z2-f,x,3,(f+z2)/2);}
-
- const openV=new Set(['1,0','1,1','1,3','2,2','2,3','3,1','3,2','3,3','4,1','4,3','5,0','5,2']);
- const openH=new Set(['1,1','1,3','1,4','2,0','2,1','2,2','3,0','3,2','3,4','4,1','4,2','4,3']);
- for(let i=1;i<xb.length-1;i++)for(let j=0;j<zb.length-1;j++)if(!openV.has(`${i},${j}`))wallV(xb[i],zb[j],zb[j+1]);
- for(let j=1;j<zb.length-1;j++)for(let i=0;i<xb.length-1;i++)if(!openH.has(`${j},${i}`))wallH(zb[j],xb[i],xb[i+1]);
+ for(const wall of buildRoomWalls()) {
+  createWall(wall.halfW*2,wall.height,wall.halfD*2,wall.x,wall.y,wall.z,wall.blocksMovement);
+ }
 
  const mats={wood:new THREE.MeshStandardMaterial({color:0x684126,roughness:.8}),dark:new THREE.MeshStandardMaterial({color:0x292326,metalness:.25,roughness:.55}),cream:new THREE.MeshStandardMaterial({color:0xc8a879,roughness:.85}),red:new THREE.MeshStandardMaterial({color:0x72251e,roughness:.8}),steel:new THREE.MeshStandardMaterial({color:0x697176,metalness:.7,roughness:.35}),green:new THREE.MeshStandardMaterial({color:0x34452b,roughness:.9}),gold:new THREE.MeshStandardMaterial({color:0xb68a42,metalness:.45,roughness:.4})};
  function block(w:number,h:number,d:number,x:number,y:number,z:number,mat:THREE.Material,solid=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);scene.add(m);if(solid)colliders.push({x,z,halfW:w/2+.08,halfD:d/2+.08});return m;}
- function light(x:number,z:number,color=0xffc477,intensity=1.15){const l=new THREE.PointLight(color,intensity*65,18,2);l.position.set(x,5.0,z);scene.add(l);lights.push({light:l,base:intensity*65,phase:lights.length*1.73});const shade=new THREE.Mesh(new THREE.CylinderGeometry(.48,.62,.16,12),mats.gold);shade.position.set(x,5.72,z);scene.add(shade);block(.055,.22,.055,x,5.91,z,mats.dark,false);}
+ function light(x:number,z:number,color=0xffc477,intensity=1.15){
+  const room=roomAt(x,z);
+  if(!room)throw new Error('Light outside room layout');
+  const l=new THREE.PointLight(color,intensity*65,18,2);
+  l.position.set(x,5.0,z);
+  l.castShadow=true;
+  l.shadow.mapSize.set(256,256);
+  l.shadow.camera.near=.3;l.shadow.camera.far=18;
+  l.shadow.bias=-.001;l.shadow.normalBias=.04;
+  l.shadow.autoUpdate=false;l.shadow.needsUpdate=true;
+  l.visible=false;
+  scene.add(l);
+  lights.push({light:l,base:intensity*65,phase:lights.length*1.73,roomId:room.id});
+  const shade=new THREE.Mesh(new THREE.CylinderGeometry(.48,.62,.16,12),mats.gold);
+  shade.position.set(x,5.72,z);scene.add(shade);
+  block(.055,.22,.055,x,5.91,z,mats.dark,false);
+ }
 
  function sign(label:string,x:number,z:number,ry=0){
    const c=document.createElement('canvas');c.width=512;c.height=128;const g=canvasContext(c);
@@ -196,14 +206,14 @@ function createEnvironment(){
  for(const [x,z] of [[-14,-4.4],[-11,-4.4],[-8,-4.4],[2,-4.4],[5,-4.4],[8,-4.4]]){bottle(x,x<0?1.20:1.055,z,0x8b6041);}
  box(1.7,.12,1.35,-11,1.26,-5,oak);box(1.5,.025,1.15,-11,1.3325,-5,mat(0xc99a63));
  for(let i=0;i<3;i++){sphere(.12,-11.35+i*.3,1.465,-5,tomato);sphere(.06,-11.35+i*.3,1.59,-5,herb,.8,.5,.8);}
- plantReal(-16.5,-2.5);plantReal(10.5,-2.5);
+ plantReal(-16.5,1.5);plantReal(10.5,1.5);
 
  roundedRug(30,-6,13,7,0x56342b);framedArt(17,3.65,-30.55,0x99734a);framedArt(43,3.65,-30.55,0x73513b);
  for(const x of [20.8,23.2,37.3,38.7]){plate(x,1.06,-5);glassCup(x,1.06,-5.65);bottle(x,1.06,-4.35);}
  plantReal(46,-4,true);
 
  roundedRug(-39,-5,10,7,0x684238);framedArt(-40,3.55,-11.45,0x79523a,'stilllife',Math.PI);
- cyl(.32,.36,.08,-34,.04,-5,brass);cyl(.055,.07,2.15,-34,1.12,-5,brass,16);colliders.push({x:-34,z:-5,halfW:.36,halfD:.36});cyl(.42,.22,.38,-34,2.28,-5,mat(0xe0d2b4));sphere(.14,-34,2.05,-5,mat(0xffd99b,.3));
+ cyl(.32,.36,.08,-36,.04,-5,brass);cyl(.055,.07,2.15,-36,1.12,-5,brass,16);colliders.push({x:-36,z:-5,halfW:.36,halfD:.36});cyl(.42,.22,.38,-36,2.28,-5,mat(0xe0d2b4));sphere(.14,-36,2.05,-5,mat(0xffd99b,.3));
  box(2.6,.1,.75,-45.15,1.0,-2,oak,0,true);for(const dx of [-1,1])for(const dz of [-.25,.25])box(.1,.95,.1,-45.15+dx,.475,-2+dz,walnut);for(let i=0;i<7;i++){const colors=[0x7c342b,0x40533c,0xa17b4d,0x4b4662,0x9c5b38,0x384f60,0x8b783e];box(.18,.52,.62,-46+i*.28,1.31,-2,mat(colors[i]));}
  plantReal(-21,-5);sideTable(-36,-7);plate(-36,.84,-7);glassCup(-35.7,.84,-7);
 
@@ -215,22 +225,28 @@ function createEnvironment(){
  box(1.35,.09,.9,-10,1.245,35,oak,0,true);box(.34,.42,.26,-10,1.5,35,mat(0x9a8c73));
  cyl(.12,.14,.035,-9.5,1.3075,35,brass);cyl(.035,.045,.48,-9.5,1.55,35,brass,12);cyl(.035,.035,.45,-9.64,1.90,35,brass,12).rotation.z=.7;cyl(.2,.28,.16,-9.8,2.06,35,brass,20);
 
- for(const [x,z] of [[-46,34],[-38,46],[-30,34],[-18,46],[-42,52],[-25,53]])crateReal(x,z);
- for(const [x,z] of [[-34,45],[-22,45],[-14,51]])sack(x,z);
+ for(const [x,z] of [[-46,34],[-38,46],[-30,34],[-20,46],[-42,52],[-25,53]])crateReal(x,z);
+ for(const [x,z] of [[-32,45],[-22,45],[-14,51]])sack(x,z);
  for(let i=0;i<5;i++){const x=-27.3+i*.62;cyl(.17,.19,.48,x,1.685,39,glass,12);cyl(.17,.17,.045,x,1.9475,39,brass,12);cyl(.12,.12,.12,x,1.51,39,mat(0xd9c18d));}
 
  for(let i=0;i<3;i++){const x=31+i*4;box(1.55,.16,1.5,x,1.25,35,oak,0,true);for(const dx of [-.62,.62])for(const dz of [-.58,.58])box(.12,1.17,.12,x+dx,.585,35+dz,walnut);for(let j=0;j<2;j++){cyl(.10,.10,.92,x-.28+j*.56,1.65,35,steel,20).rotation.x=Math.PI/2;for(const side of [-1,1]){cyl(.035,.035,.15,x-.28+j*.56,1.65,35+side*.5,brass,12).rotation.x=Math.PI/2;box(.09,.35,.10,x-.28+j*.56,1.49,35+side*.5,steel);}}}
  for(const [x,z] of [[17,37],[25,46],[43,35]]){cyl(.42,.48,.62,x,.34,z,oak);torus(.43,.035,x,.67,z,brass);colliders.push({x,z,halfW:.45,halfD:.45});for(let j=0;j<9;j++){const strand=cyl(.025,.025,1.1,x+(j-4)*.075,.98,z,mat(0xd9b66f),8);strand.rotation.z=(j-4)*.045;}}
 
- for(const dx of [-2.42,2.42])for(const dz of [-.29,.29])box(.09,2.5,.09,-32+dx,1.25,17+dz,steel);for(const y of [.7,1.55,2.4]){box(5,.075,.72,-32,y,17,steel,0,y===.7);for(let i=0;i<4;i++){box(.82,.42,.58,-34+i*1.3,y+.24,17,mat(0xd8d7ce));box(.72,.045,.5,-34+i*1.3,y+.47,17,mat(0x9ca7a5));}}
+ for(const dx of [-2.42,2.42])for(const dz of [-.29,.29])box(.09,2.5,.09,-29+dx,1.25,17+dz,steel);for(const y of [.7,1.55,2.4]){box(5,.075,.72,-29,y,17,steel,0,y===.7);for(let i=0;i<4;i++){box(.82,.42,.58,-31+i*1.3,y+.24,17,mat(0xd8d7ce));box(.72,.045,.5,-31+i*1.3,y+.47,17,mat(0x9ca7a5));}}
  for(const [x,z] of [[-22,22],[-27,22]]){box(.95,.7,.8,x,.35,z,mat(0x8c9995),0,true);box(.9,.06,.75,x,.72,z,mat(0xb6c0bb));}
 
- for(const [x,z] of [[32,18],[45,18]]){box(1.12,1.55,1.0,x,.78,z,mat(0xd4d5d2,.42),0,true);cyl(.39,.39,.09,x,.83,z+.52,steel,32).rotation.x=Math.PI/2;const door=add(new THREE.Mesh(new THREE.TorusGeometry(.32,.055,12,32),steel),x,.83,z+.59);door.rotation.x=0;sphere(.25,x,.83,z+.59,glass,1,1,.25);box(.3,.08,.05,x,.42,z+.54,mat(0x6f7777));}
+ for(const [x,z] of [[33.5,18],[45,18]]){box(1.12,1.55,1.0,x,.78,z,mat(0xd4d5d2,.42),0,true);cyl(.39,.39,.09,x,.83,z+.52,steel,32).rotation.x=Math.PI/2;const door=add(new THREE.Mesh(new THREE.TorusGeometry(.32,.055,12,32),steel),x,.83,z+.59);door.rotation.x=0;sphere(.25,x,.83,z+.59,glass,1,1,.25);box(.3,.08,.05,x,.42,z+.54,mat(0x6f7777));}
  for(const dx of [-1.95,1.95])box(.07,2.5,.10,36+dx,1.25,22,steel,0,true);box(4,.09,.12,36,2.5,22,steel);for(let i=0;i<4;i++){box(.58,.72,.06,34.7+i*.82,2.095,22,mat([0x9b5147,0x566b83,0xd8d0b9,0x536b4b][i]));}
 
  roundedRug(0,0,9,10,0x51372d);plantReal(-3,5,true);plantReal(4,5,true);
  box(2.5,.14,.75,0,1,4,oak,0,true);for(const dx of [-.9,.9])box(.12,.9,.12,dx,.48,4,walnut);
  box(.55,.04,.4,0,1.09,4,linen);bottle(-.55,1.07,4,0x52634a);
+
+ // Every enclosed cell has a local fixture; retain the original themed lights.
+ const palette=[0xffc27a,0xd5c2a5,0xffaa55,0x9cc9ff,0xffb978];
+ const litRooms=new Set(lights.map(l=>l.roomId));
+ for(const room of rooms)if(!litRooms.has(room.id))light(room.x,room.z,palette[room.row],.65);
+ scene.traverse(object=>{if(object instanceof THREE.Mesh)object.receiveShadow=true;});
 }
 
 function floorTexture(){

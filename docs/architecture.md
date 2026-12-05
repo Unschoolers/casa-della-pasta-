@@ -12,6 +12,12 @@ Le domaine ne dépend ni du DOM ni des moteurs graphiques. Les règles de sessio
 
 L'adaptateur d'entrée combine clavier et tactile; HorrorDirector reçoit un état de HUD et des callbacks de cycle de vie. Les vues Three.js construisent le décor et la mission. L'état de jeu est local à init(), et les sources utilisent TypeScript strict.
 
+## Plan des pièces
+
+`domain/room-layout.ts` décrit les 30 cellules du plan existant, leurs 49 ouvertures et les sections de mur communes au rendu et aux collisions. Les cloisons rejoignent les murs extérieurs (pas de couloir périphérique), avec une ouverture libre de 1,8 × 2,9 unités par séparation. Les linteaux ferment l'espace au-dessus des passages sans bloquer la navigation au sol. Les zones de mission et la sortie restent inchangées.
+
+L'adaptateur Three.js conserve les luminaires thématiques et complète les pièces sans source lumineuse. Les cloisons projettent des ombres; les ombres des luminaires statiques sont mises en cache. Au plus trois luminaires proches sont actifs, en privilégiant la pièce actuelle. La torche projette une ombre dynamique. Les tests vérifient la géométrie et la traversabilité du décor meublé sans GPU; le rendu et le coût des ombres doivent être validés sur mobile réel.
+
 ## Règles de développement
 
 - Les nouvelles règles sont en TypeScript strict, testables avec Node sans WebGL.

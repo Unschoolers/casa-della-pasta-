@@ -3,7 +3,9 @@
 Survival horror 3D à la première personne, pour mobile et PC.
 
 ## Développement
-Node.js 24. `npm install`, puis `npm run dev`. Pour vérifier : `npm run typecheck`, `npm test`, `npm run build`, `npx playwright install chromium`, `npm run test:browser`.
+Node.js 24. `npm install`, puis `npm run dev`. Pour vérifier localement : `npm run verify` (ESLint, TypeScript, tests unitaires et build), puis `npx playwright install chromium`, `npm run test:browser`.
+
+ESLint couvre les sources JavaScript et TypeScript, les tests et les fichiers de configuration. Les avertissements et erreurs bloquent la CI. Utilise `npm run lint` pour une vérification rapide.
 
 ## Architecture
 - Phaser 4.2.1 : boucle de jeu, HUD WebGL, événements, audio et animations d'interface.

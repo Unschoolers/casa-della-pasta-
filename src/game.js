@@ -214,12 +214,10 @@ function createEnvironment(){
  function linenBed(x,z){for(const dx of [-1.7,1.7])for(const dz of [-1.2,1.2])box(.18,.38,.18,x+dx,.19,z+dz,walnut);box(4.05,.36,3.05,x,.55,z,walnut,0,true);box(4.08,.16,3.08,x,.8,z,mat(0xeee8dc));box(1.85,.24,.8,x-1,.98,z-.75,linen);box(1.85,.24,.8,x+1,.98,z-.75,linen);box(4.08,.18,1.25,x,1.0,z+.85,mat(0x8e3931));box(4.1,1.1,.16,x,.96,z-1.52,walnut);}
  function sack(x,z){const s=sphere(.38,x,.42,z,mat(0xc8b58e),.9,1.25,.8);s.rotation.z=-.08;torus(.12,.018,x,.82,z,mat(0x8a795e));colliders.push({x,z,halfW:.35,halfD:.35});}
  function crateReal(x,z){box(.95,.65,.78,x,.34,z,oak,0,true);for(let j=0;j<4;j++)box(.08,.68,.08,x-.4+j*.27,.36,z+.4,walnut);for(let j=0;j<3;j++)box(.9,.07,.08,x,.18+j*.2,z-.4,oak);for(let i=0;i<3;i++){const f=sphere(.17,x-.23+i*.23,.76,z,tomato,.9,1,.9);f.rotation.z=i*.3;}}
- function hangingLamp(x,z){/* fixture already mounted by light() */}
 
  roundedRug(-31,-34,10,6,0x653d31);framedArt(-46,3.65,-30.55,0x9a7650);framedArt(-20,3.65,-30.55,0x7b5941);
  plantReal(-46,-43,true);plantReal(-19,-43,true);
  for(const [x,z] of [[-41,-41],[-29,-41],[-41,-25],[-29,-25],[-13,-41],[-13,-25]]){plate(x,1.06,z);glassCup(x+.58,1.06,z-.18);if(x===-29||x===-13)bottle(x-.58,1.06,z+.2);}
- hangingLamp(-28,-39);hangingLamp(-10,-39);
 
  for(const x of [-13,-10,-7])pot(x,1.20,-5,.3);for(const x of [3,6])pot(x,1.055,-5,.3);
  for(const [x,z] of [[-14,-4.4],[-11,-4.4],[-8,-4.4],[2,-4.4],[5,-4.4],[8,-4.4]]){bottle(x,x<0?1.20:1.055,z,0x8b6041);}
@@ -229,7 +227,7 @@ function createEnvironment(){
 
  roundedRug(30,-6,13,7,0x56342b);framedArt(17,3.65,-30.55,0x99734a);framedArt(43,3.65,-30.55,0x73513b);
  for(const x of [20.8,23.2,37.3,38.7]){plate(x,1.06,-5);glassCup(x,1.06,-5.65);bottle(x,1.06,-4.35);}
- plantReal(46,-4,true);hangingLamp(22,-5);
+ plantReal(46,-4,true);
 
  roundedRug(-39,-5,10,7,0x684238);framedArt(-40,3.55,-11.45,0x79523a,'stilllife',Math.PI);
  cyl(.32,.36,.08,-34,.04,-5,brass);cyl(.055,.07,2.15,-34,1.12,-5,brass,16);colliders.push({x:-34,z:-5,halfW:.36,halfD:.36});cyl(.42,.22,.38,-34,2.28,-5,mat(0xe0d2b4));sphere(.14,-34,2.05,-5,mat(0xffd99b,.3));

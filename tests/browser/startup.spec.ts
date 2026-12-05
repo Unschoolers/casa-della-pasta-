@@ -37,5 +37,19 @@ test('production build boots both renderers and accepts gameplay input', async (
   await page.keyboard.up('KeyF');
   await page.keyboard.press('KeyF');
   await expect(page.locator('#flashlight-btn')).not.toHaveClass(/off/);
+  // Exercise light visibility changes while rotating in place through more than 360°.
+  const viewport = await page.locator('body > canvas').boundingBox();
+  if (!viewport) throw new Error('Missing world canvas bounds');
+  const left = viewport.x + viewport.width * .25;
+  const right = viewport.x + viewport.width * .75;
+  const y = viewport.y + viewport.height * .42;
+  const sweeps = Math.ceil((2 * Math.PI + .2) / ((right - left) * .004));
+  for (let i = 0; i < sweeps; i++) {
+    await page.mouse.move(left, y);
+    await page.mouse.down();
+    await page.mouse.move(right, y, { steps: 4 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  }
   expect(errors).toEqual([]);
 });

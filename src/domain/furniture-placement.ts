@@ -2,6 +2,7 @@ import type { Point } from './collision-world.ts';
 
 export const DINING_TABLE_HEIGHT = 1.06;
 export const SIDE_TABLE_HEIGHT = .84;
+export const TABLEWARE_RADII = { plate: .34, glass: .105, bottle: .14 } as const;
 
 // Y is up; the front of a model in its local frame is -Z.
 export function yawFacing(position: Point, target: Point): number {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Collider, Point } from '../domain/collision-world.ts';
-import { DINING_TABLE_HEIGHT, SIDE_TABLE_HEIGHT, yawFacing } from '../domain/furniture-placement.ts';
+import { DINING_TABLE_HEIGHT, SIDE_TABLE_HEIGHT, TABLEWARE_RADII, yawFacing } from '../domain/furniture-placement.ts';
 
 interface TableMaterials { top: THREE.Material; legs: THREE.Material }
 interface ChairMaterials { seat: THREE.Material; legs: THREE.Material }
@@ -65,9 +65,9 @@ export function createChair(x: number,z: number,target: Point,materials: ChairMa
   return group;
 }
 
-export const PLATE_RADIUS = .34;
-export const GLASS_RADIUS = .105;
-export const BOTTLE_RADIUS = .14;
+export const PLATE_RADIUS = TABLEWARE_RADII.plate;
+export const GLASS_RADIUS = TABLEWARE_RADII.glass;
+export const BOTTLE_RADIUS = TABLEWARE_RADII.bottle;
 
 // Tableware origins are the contact plane, not their geometric center.
 // The continuous profile creates a real recessed upper surface and raised rim.

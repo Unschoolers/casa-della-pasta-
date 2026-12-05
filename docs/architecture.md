@@ -26,6 +26,12 @@ Les tests vérifient les modèles et les instances du niveau (orientation, appui
 
 Phase 3 : remplacer les placements manuels des salles et des autres accessoires par des données et des presets validés. Les coordonnées d'origine des assemblages restent explicites à la phase 2.
 
+## Pannes électriques
+
+Seuls six luminaires identifiés par leurs coordonnées sont défectueux; les autres restent stables. `domain/lamp-fault.ts` possède un état indépendant par luminaire (stable, baisse de tension, coupure, tentative de reprise, récupération). Les durées varient de manière aléatoire à chaque transition et chaque partie. Les coupures principales durent 2 à 6 secondes, avec au maximum une tentative ratée supplémentaire; les transitions ne produisent pas de stroboscope périodique. Le modèle est indépendant du rendu et reçoit une source aléatoire injectable pour les tests.
+
+L'orchestration avance les pannes même hors du champ de vision, conserve au plus trois sources actives et ne recalcule pas les ombres statiques. Le son de contact est bref, déclenché uniquement aux transitions, atténué par la distance et les murs, et panoramiqué selon l'orientation du joueur. Le son le plus audible est sélectionné si plusieurs transitions coïncident.
+
 ## Règles de développement
 
 - Les nouvelles règles sont en TypeScript strict, testables avec Node sans WebGL.

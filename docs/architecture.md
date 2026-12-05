@@ -47,9 +47,17 @@ Le rendu Three.js utilise la densité native de l'écran, l'anticrénelage MSAA 
 
 La densité native, les cartes d'ombre existantes et le plafond FPS restent inchangés. Les tests sans GPU couvrent l'identité des matériaux, les faces adjacentes, les placements des bougies et les uniformes du nuage. Le coût réel (temps GPU, mémoire, temps de démarrage), les teintes, les reflets et la visibilité de la poussière restent à mesurer sur téléphone haut de gamme. Ne pas introduire de baisse de qualité automatique.
 
+## Optimisation du décor statique
+
+`infrastructure/static-world-batching.ts` fusionne les triangles opaques du décor par cellule spatiale de 12 unités, matériau, attributs et politique d'ombres. Les transformations sont appliquées aux sommets et normales; les groupes de matériaux des murs sont conservés sous forme de lots distincts. Les surfaces transparentes, les flammes animées et les objets de mission restent indépendants. Les grandes surfaces restent séparées. Les colliders et le catalogue de mobilier ne changent pas. La fusion conserve le culling normal et n'abaisse ni le nombre de triangles ni la qualité des matériaux.
+
+Les matériaux identiques produits par les presets sont mutualisés. La torche conserve son ombre de 2048 et la recalcule uniquement si sa pose change; le décor et la porte sont statiques, les objets animés actuels ne projettent pas d'ombre. Si un futur objet dynamique doit projeter une ombre, il devra explicitement invalider ce cache. La restauration du contexte invalide toutes les ombres.
+
+Le test du décor complet compare le nombre de triangles par matériau et politique d'ombres, les distances d'intersection de 120 rayons et le nombre de soumissions statiques avant/après. Le nombre de soumissions théoriques n'est pas une mesure du gain FPS: les performances Chrome/GPU restent à mesurer sur matériel réel.
+
 ## Diagnostic du rendu WebGL
 
-Ajouter `?renderDebug=1` à l'URL affiche le nombre de lumières et d'ombres ponctuelles actives, la limite de textures par shader, les draw calls, triangles, textures et programmes alloués, ainsi que l'état du contexte WebGL. Le panneau est actualisé quatre fois par seconde uniquement lorsque demandé. Les erreurs de compilation et de contexte sont journalisées avec les compteurs correspondants, sans modifier le profil graphique. Le smoke test effectue une rotation complète et vérifie les erreurs de rendu, mais ne reproduit pas nécessairement les limites du GPU de l'utilisateur.
+Ajouter `?renderDebug=1` à l'URL affiche le nombre de lumières et d'ombres ponctuelles actives, la limite de textures par shader, les draw calls, triangles, textures et programmes alloués, ainsi que l'état du contexte WebGL. Il affiche également le renderer GPU déclaré par Chrome (si exposé), les FPS et les temps entre images, la résolution du canvas et les soumissions statiques avant/après regroupement. Le panneau est actualisé quatre fois par seconde uniquement lorsque demandé. Les erreurs de compilation et de contexte sont journalisées avec les compteurs correspondants, sans modifier le profil graphique. Le smoke test effectue une rotation complète et vérifie les erreurs de rendu, mais ne reproduit pas nécessairement les limites du GPU de l'utilisateur.
 
 ## Règles de développement
 

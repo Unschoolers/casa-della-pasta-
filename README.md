@@ -15,6 +15,8 @@ ESLint couvre les sources JavaScript et TypeScript, les tests et les fichiers de
 
 Voir [l'architecture et les étapes de migration](docs/architecture.md).
 
+Références pour les changements de rendu : [analyse des 100 conseils Three.js](docs/threejs-performance-reference.md) et [diagnostic des scènes lentes](docs/threejs-slow-scene-research.md). Consulter ces notes avant toute optimisation graphique.
+
 Le profil 3D privilégie la qualité native de l'écran, l'anticrénelage, les textures 1024 et les ombres haute résolution, sans réduction automatique de qualité ni plafond arbitraire de lumières. Les niveaux lumineux ont été recalibrés pour les nouvelles unités Three.js; la validation visuelle sur un téléphone réel reste nécessaire. Le test navigateur vérifie le démarrage et les commandes, pas la direction artistique ni un parcours complet.
 
 Les commandes clavier utilisent les événements DOM synchrones, indépendants du rendu Phaser, pour ne pas perdre les pressions rapides. Les commandes tactiles partagent les mêmes actions de jeu.

@@ -13,6 +13,9 @@ test('production build boots both renderers and accepts gameplay input', async (
   const start = page.locator('#start-btn');
   await expect(start).toHaveText('ENTRER', { timeout: 90000 });
   await expect(page.locator('body > canvas')).toHaveCount(1);
+  const nativeResolution = await page.locator('body > canvas').evaluate((canvas: HTMLCanvasElement) => ({ width: canvas.width, height: canvas.height, expectedWidth: Math.floor(innerWidth * devicePixelRatio), expectedHeight: Math.floor(innerHeight * devicePixelRatio) }));
+  expect(nativeResolution.width).toBe(nativeResolution.expectedWidth);
+  expect(nativeResolution.height).toBe(nativeResolution.expectedHeight);
   await expect(page.locator('#phaser-hud canvas')).toHaveCount(1);
   await start.click();
   await expect(page.locator('#start-screen')).toBeHidden();

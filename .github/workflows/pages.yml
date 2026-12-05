@@ -11,8 +11,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   validate:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,10 +26,25 @@ jobs:
         run: npm run lint
       - run: npm run typecheck
       - run: npm test
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package.json
+      - name: Install dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
       - run: npm run build
-      - name: Install Chromium
-        run: npx playwright install --with-deps --only-shell chromium
-      - run: npm run test:browser
+      - name: Browser smoke test (preinstalled Chrome)
+        env:
+          PLAYWRIGHT_USE_SYSTEM_CHROME: '1'
+        run: |
+          google-chrome --version
+          npm run test:browser
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -53,8 +68,8 @@ jobs:
           path: dist
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: validate
-    runs-on: ubuntu-24.04
+    needs: [validate, browser]
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
       pages: write

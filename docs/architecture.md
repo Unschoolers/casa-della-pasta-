@@ -18,6 +18,12 @@ L'adaptateur d'entrée combine clavier et tactile; HorrorDirector reçoit un ét
 
 L'adaptateur Three.js conserve les luminaires thématiques et complète les pièces sans source lumineuse. Les cloisons projettent des ombres; les ombres des luminaires statiques sont mises en cache. Au plus trois luminaires proches sont actifs, en privilégiant la pièce actuelle. La torche projette une ombre dynamique. Les tests vérifient la géométrie et la traversabilité du décor meublé sans GPU; le rendu et le coût des ombres doivent être validés sur mobile réel.
 
+## Composition du mobilier
+
+Phase 1 : les primitives réutilisables de `infrastructure/furniture-view.ts` sont des groupes Three.js. Leur origine est le sol (meubles) ou la surface de support (vaisselle), +Y est le haut et -Z l'avant. Le dossier d'une chaise est sur +Z ; sa rotation est calculée vers la table, pas saisie manuellement. Les hauteurs de support et les règles de placement sont dans `domain/furniture-placement.ts`. Les colliders des meubles sont calculés à partir des limites de la géométrie transformée. Les assiettes et les verres ont un profil creux orienté vers le haut.
+
+Les tests vérifient les modèles et les instances du niveau (orientation, appui, dimensions et circulation) sans WebGL. Les coordonnées historiques sont encore utilisées à cette étape. Phase 2 : composer les tables et leurs places, les chambres et les cuisines à partir d'assemblages réutilisables. Phase 3 : remplacer les placements manuels des salles par des données et des presets validés.
+
 ## Règles de développement
 
 - Les nouvelles règles sont en TypeScript strict, testables avec Node sans WebGL.

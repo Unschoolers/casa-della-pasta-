@@ -1,4 +1,4 @@
-import { init } from './game.js';
+import { init } from './game.ts';
 
 try {
   init();

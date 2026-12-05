@@ -11,7 +11,7 @@ ESLint couvre les sources JavaScript et TypeScript, les tests et les fichiers de
 - Phaser 4.2.1 : boucle de jeu, HUD WebGL, événements, audio et animations d'interface.
 - Three.js r187 : scène et rendu 3D WebGL 2, éclairage et matériaux.
 - Vite : assemblage des modules et dépendances locales; base relative pour GitHub Pages.
-- TypeScript strict pour les nouveaux modules (mathématiques, audio, entrée). Les règles du domaine (session, collision, navigation, zones) sont en TypeScript pur; l'orchestration historique et l'adaptateur Three.js migrent progressivement.
+- TypeScript strict pour toutes les sources : domaine, orchestration et adaptateurs Three.js, Phaser et DOM.
 
 Voir [l'architecture et les étapes de migration](docs/architecture.md).
 

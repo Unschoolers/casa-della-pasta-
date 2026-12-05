@@ -38,6 +38,15 @@ L'orchestration avance les pannes même hors du champ de vision, conserve toutes
 
 Le rendu Three.js utilise la densité native de l'écran, l'anticrénelage MSAA demandé au navigateur, le filtrage anisotrope maximal exposé par le GPU, des textures de papier peint et de sol de 1024 × 1024, des ombres ponctuelles de 1024 × 1024 par face et une ombre de torche de 2048 × 2048. Les meubles opaques projettent et reçoivent des ombres; les vitres ne deviennent pas des obstacles opaques. Les ombres des luminaires statiques restent mises en cache; l'ennemi reçoit les ombres mais n'est pas intégré aux cartes statiques. Le nombre de lumières n'est pas limité; seuls les volumes sans contribution possible à l'image sont exclus. Pas de réduction automatique de qualité, ni de plafond de FPS Phaser (`fps.limit: 0`). Les limites du navigateur et du GPU restent applicables. Le profil concerne le rendu 3D; le HUD Phaser garde son échelle logique. La charge mémoire des ombres et la fluidité à la résolution native doivent être mesurées sur un téléphone haut de gamme réel.
 
+## Direction artistique : identité et atmosphère
+
+- `domain/room-art.ts` définit une finition unique (motif, teinte et rugosité) par pièce. Les cloisons conservent leurs collisions d'origine, mais les faces reçoivent le matériau de leur pièce et les murs extérieurs sont segmentés visuellement aux frontières. Les UV sont ancrés dans l'espace pour garder les motifs continus entre linteaux et murs.
+- `infrastructure/surface-materials.ts` mutualise cinq familles de textures 1024 et leurs normal maps générées par différences centrales. Le plancher bénéficie aussi du relief, des mipmaps trilinéaires et du filtrage anisotrope maximal. Le coût mémoire théorique des six paires RGBA8 avec mipmaps est d'environ 64 Mio côté GPU, hors autres ressources; les textures ne sont pas dupliquées par face.
+- Chaque table dressée reçoit une bougie positionnée à côté de la bouteille, sans modifier les colliders. Neuf bougies et la lampe du bureau émettent de vraies lumières chaudes à portée limitée (2,8 à 3,5 unités) sans nouvelle carte d'ombre ponctuelle. Les flammes ont des phases distinctes; les six pannes électriques existantes restent indépendantes.
+- `infrastructure/dust-field.ts` construit un seul nuage de 5400 points, répartis dans les volumes intérieurs des 30 pièces. Un shader anime les positions et augmente la visibilité dans le cône de la torche. Le test de profondeur masque les poussières derrière les murs. Il ne s'agit pas d'une simulation de diffusion volumétrique ni d'ombres de poussière; aucun effet plein écran n'est ajouté.
+
+La densité native, les cartes d'ombre existantes et le plafond FPS restent inchangés. Les tests sans GPU couvrent l'identité des matériaux, les faces adjacentes, les placements des bougies et les uniformes du nuage. Le coût réel (temps GPU, mémoire, temps de démarrage), les teintes, les reflets et la visibilité de la poussière restent à mesurer sur téléphone haut de gamme. Ne pas introduire de baisse de qualité automatique.
+
 ## Règles de développement
 
 - Les nouvelles règles sont en TypeScript strict, testables avec Node sans WebGL.

@@ -1,0 +1,17 @@
+# La Casa della Pasta — La dernière recette
+
+Survival horror 3D à la première personne, pour mobile et PC.
+
+## Développement
+Node.js 24. `npm install`, puis `npm run dev`. Pour vérifier : `npm run typecheck`, `npm test`, `npm run build`, `npx playwright install chromium`, `npm run test:browser`.
+
+## Architecture
+- Phaser 4.2.1 : boucle de jeu, HUD WebGL, événements, audio et animations d'interface.
+- Three.js r187 : scène et rendu 3D WebGL 2, éclairage et matériaux.
+- Vite : assemblage des modules et dépendances locales; base relative pour GitHub Pages.
+- TypeScript strict pour les nouveaux modules (mathématiques, audio, entrée). La scène et le gameplay historiques demeurent dans un module JavaScript pendant la migration progressive.
+
+Les niveaux lumineux ont été recalibrés pour les nouvelles unités Three.js; la validation visuelle sur un téléphone réel reste nécessaire. Le test navigateur vérifie le démarrage et les commandes, pas la direction artistique ni un parcours complet.
+
+## Déploiement
+GitHub Actions valide les PR et publie uniquement le build validé de main sur GitHub Pages. La source Pages doit être GitHub Actions.

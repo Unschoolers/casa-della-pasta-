@@ -1,0 +1,26 @@
+{
+  "name": "casa-della-pasta",
+  "version": "0.14.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/unit/*.test.ts",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "phaser": "4.2.1",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.1",
+    "typescript": "6.0.3",
+    "@playwright/test": "1.56.1"
+  }
+}

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { DINING_TABLE_HEIGHT, SIDE_TABLE_HEIGHT } from '../domain/furniture-placement.ts';
+import { createDiningTable, createSideTable, createChair, createPlate, createGlass, createBottle, furnitureCollider } from './furniture-view.ts';
 import { clamp } from '../math.ts';
 import type { Collider } from '../domain/collision-world.ts';
 import { buildRoomWalls, roomAt, rooms, WALL_HEIGHT } from '../domain/room-layout.ts';
@@ -129,24 +131,25 @@ function createEnvironment(){
    mountWall(m,x,z,4.8,3.8,ry,.018);
  }
 
- function table(x:number,z:number,w=3.2,d=2.2){block(w,.22,d,x,.95,z,mats.wood);block(.22,.9,.22,x-w*.38,.45,z-d*.36,mats.dark,false);block(.22,.9,.22,x+w*.38,.45,z-d*.36,mats.dark,false);block(.22,.9,.22,x-w*.38,.45,z+d*.36,mats.dark,false);block(.22,.9,.22,x+w*.38,.45,z+d*.36,mats.dark,false);}
- function chair(x:number,z:number){block(.85,.18,.8,x,.62,z,mats.red,true);block(.85,.95,.16,x,.98,z+.34,mats.red,false);for(const dx of [-.31,.31])for(const dz of [-.27,.27])block(.095,.54,.095,x+dx,.27,z+dz,mats.wood,false);}
+ function addFurniture(group:THREE.Group,solid=false){scene.add(group);if(solid)colliders.push(furnitureCollider(group));return group;}
+ function table(x:number,z:number,w=3.2,d=2.2){return addFurniture(createDiningTable(x,z,w,d,{top:mats.wood,legs:mats.dark}),true);}
+ function chair(x:number,z:number,tableX:number,tableZ:number){return addFurniture(createChair(x,z,{x:tableX,z:tableZ},{seat:mats.red,legs:mats.wood}),true);}
  function shelf(x:number,z:number,w=3){block(w,.14,.6,x,.07,z,mats.dark,true);block(w,2.3,.10,x,1.25,z+.25,mats.dark,false);for(const dx of [-w/2+.06,w/2-.06])block(.12,2.4,.60,x+dx,1.2,z,mats.dark,false);for(let y=.65;y<2.4;y+=.75)block(w-.12,.09,.56,x,y,z,mats.wood,false);}
  function machine(x:number,z:number,w=2.8){block(w,1.8,1.8,x,.95,z,mats.steel);block(w*.7,.12,.12,x,1.9,z-.95,mats.gold,false);}
  function pastaBasket(x:number,z:number,base=0){const b=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.65,12),mats.cream);b.position.set(x,base+.325,z);if(base===0)colliders.push({x,z,halfW:.55,halfD:.55});scene.add(b);for(let i=0;i<7;i++){const noodle=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.25,6),mats.gold);noodle.position.set(x+(i-3)*.09,base+.88,z);noodle.rotation.z=(i-3)*.09;scene.add(noodle);}}
 
  sign('TRATTORIA • CASA DELLA PASTA',-26,-29.45,Math.PI);light(-28,-39,0xffc27a,1.7);light(-10,-39,0xffc27a,1.7);
  block(8,1.25,1.5,-27,.65,-34,mats.red);block(8,.22,1.65,-27,1.35,-34,mats.wood,false);
- for(const [x,z] of [[-41,-41],[-29,-41],[-41,-25],[-29,-25],[-13,-41],[-13,-25]]){table(x,z,3.4,2.4);chair(x-2.3,z);chair(x+2.3,z);}
+ for(const [x,z] of [[-41,-41],[-29,-41],[-41,-25],[-29,-25],[-13,-41],[-13,-25]]){table(x,z,3.4,2.4);chair(x-2.3,z,x,z);chair(x+2.3,z,x,z);}
  pastaBasket(-27,-34,1.46);pastaBasket(-13,-33);
 
  sign('SALON',-41,-11.45,Math.PI);light(-40,-4,0xffc58a,1.2);block(5,.6,1.7,-40,.55,-5,mats.red);block(5,.18,1.8,-40,.92,-5,mats.wood,false);block(2.2,1.5,.5,-40,.85,-16,mats.dark);
- table(-25,-5,3.5,2.4);chair(-27,-8);chair(-23,-8);
+ table(-25,-5,3.5,2.4);chair(-27,-8,-25,-5);chair(-23,-8,-25,-5);
 
  sign('CUISINE PROFESSIONNELLE',-11,-11.45,Math.PI);light(-10,-5,0xffaa55,1.5);light(7,-5,0xffaa55,1.5);
  block(8,1.1,2.1,-10,.65,-5,mats.steel);block(7,.95,1.6,5,.58,-5,mats.dark);machine(-10,-14,3.4);machine(5,-14,3.4);shelf(8,-2,3);
 
- sign('SALLE A MANGER',21,-11.45,Math.PI);light(22,-5);table(22,-5,4.2,2.8);chair(19,-8);chair(25,-8);table(38,-5,3,2.1);chair(36,-8);chair(40,-8);
+ sign('SALLE A MANGER',21,-11.45,Math.PI);light(22,-5);table(22,-5,4.2,2.8);chair(19,-8,22,-5);chair(25,-8,22,-5);table(38,-5,3,2.1);chair(36,-8,38,-5);chair(40,-8,38,-5);
  block(7,1.1,1.2,39,.65,-16,mats.wood);block(7,.12,1.3,39,1.23,-16,mats.gold,false);pastaBasket(39,-16,1.29);
 
  sign('CHAMBRE',-41,28.55,0);light(-40,40,0xffb978,.8);block(1.2,1.2,.8,-44,.65,31,mats.wood);
@@ -189,18 +192,18 @@ function createEnvironment(){
      const leaf=sphere(.16,x+Math.cos(a)*len*.42,y+len*.3,z+Math.sin(a)*len*.42,i%3?leafMat:leafLight,.55,2.3,.42);leaf.rotation.z=-Math.cos(a)*.65;leaf.rotation.x=Math.sin(a)*.55;
    }
  }
- function plate(x:number,y:number,z:number){y+=.0175;cyl(.31,.34,.035,x,y,z,porcelain,32);cyl(.235,.24,.012,x,y+.022,z,mat(0xd9d0bd,.3),32);torus(.285,.012,x,y+.025,z,brass);}
- function glassCup(x:number,y:number,z:number){cyl(.09,.09,.018,x,y+.009,z,glass,12);cyl(.018,.018,.13,x,y+.08,z,glass,8);cyl(.105,.065,.22,x,y+.25,z,glass,12);torus(.105,.012,x,y+.36,z,glass);}
- function bottle(x:number,y:number,z:number,color=0x49664d){const b=mat(color,.2,.05);cyl(.105,.14,.42,x,y+.21,z,b,20);cyl(.055,.07,.13,x,y+.48,z,b,16);cyl(.052,.052,.055,x,y+.57,z,brass,16);}
+ function plate(x:number,y:number,z:number){return addFurniture(createPlate(x,y,z,porcelain,brass));}
+ function glassCup(x:number,y:number,z:number){return addFurniture(createGlass(x,y,z,glass));}
+ function bottle(x:number,y:number,z:number,color=0x49664d){return addFurniture(createBottle(x,y,z,mat(color,.2,.05),brass));}
  function pot(x:number,y:number,z:number,r=.28){cyl(r*.86,r,.36,x,y+.18,z,steel,28);torus(r*.85,.025,x,y+.36,z,steel);cyl(r*.91,r*.91,.035,x,y+.39,z,steel,28);box(.32,.045,.045,x+r+.12,y+.23,z,steel);}
- function sideTable(x:number,z:number){box(.78,.12,.72,x,.78,z,oak,0,true);for(const dx of [-.29,.29])for(const dz of [-.25,.25])box(.07,.76,.07,x+dx,.38,z+dz,walnut);}
+ function sideTable(x:number,z:number){return addFurniture(createSideTable(x,z,{top:oak,legs:walnut}),true);}
  function linenBed(x:number,z:number){for(const dx of [-1.7,1.7])for(const dz of [-1.2,1.2])box(.18,.38,.18,x+dx,.19,z+dz,walnut);box(4.05,.36,3.05,x,.55,z,walnut,0,true);box(4.08,.16,3.08,x,.8,z,mat(0xeee8dc));box(1.85,.24,.8,x-1,.98,z-.75,linen);box(1.85,.24,.8,x+1,.98,z-.75,linen);box(4.08,.18,1.25,x,1.0,z+.85,mat(0x8e3931));box(4.1,1.1,.16,x,.96,z-1.52,walnut);}
  function sack(x:number,z:number){const s=sphere(.38,x,.42,z,mat(0xc8b58e),.9,1.25,.8);s.rotation.z=-.08;torus(.12,.018,x,.82,z,mat(0x8a795e));colliders.push({x,z,halfW:.35,halfD:.35});}
  function crateReal(x:number,z:number){box(.95,.65,.78,x,.34,z,oak,0,true);for(let j=0;j<4;j++)box(.08,.68,.08,x-.4+j*.27,.36,z+.4,walnut);for(let j=0;j<3;j++)box(.9,.07,.08,x,.18+j*.2,z-.4,oak);for(let i=0;i<3;i++){const f=sphere(.17,x-.23+i*.23,.76,z,tomato,.9,1,.9);f.rotation.z=i*.3;}}
 
  roundedRug(-31,-34,10,6,0x653d31);framedArt(-46,3.65,-30.55,0x9a7650);framedArt(-20,3.65,-30.55,0x7b5941);
  plantReal(-46,-43,true);plantReal(-19,-43,true);
- for(const [x,z] of [[-41,-41],[-29,-41],[-41,-25],[-29,-25],[-13,-41],[-13,-25]]){plate(x,1.06,z);glassCup(x+.58,1.06,z-.18);if(x===-29||x===-13)bottle(x-.58,1.06,z+.2);}
+ for(const [x,z] of [[-41,-41],[-29,-41],[-41,-25],[-29,-25],[-13,-41],[-13,-25]]){plate(x,DINING_TABLE_HEIGHT,z);glassCup(x+.58,DINING_TABLE_HEIGHT,z-.18);if(x===-29||x===-13)bottle(x-.58,DINING_TABLE_HEIGHT,z+.2);}
 
  for(const x of [-13,-10,-7])pot(x,1.20,-5,.3);for(const x of [3,6])pot(x,1.055,-5,.3);
  for(const [x,z] of [[-14,-4.4],[-11,-4.4],[-8,-4.4],[2,-4.4],[5,-4.4],[8,-4.4]]){bottle(x,x<0?1.20:1.055,z,0x8b6041);}
@@ -209,16 +212,16 @@ function createEnvironment(){
  plantReal(-16.5,1.5);plantReal(10.5,1.5);
 
  roundedRug(30,-6,13,7,0x56342b);framedArt(17,3.65,-30.55,0x99734a);framedArt(43,3.65,-30.55,0x73513b);
- for(const x of [20.8,23.2,37.3,38.7]){plate(x,1.06,-5);glassCup(x,1.06,-5.65);bottle(x,1.06,-4.35);}
+ for(const x of [20.8,23.2,37.3,38.7]){plate(x,DINING_TABLE_HEIGHT,-5);glassCup(x,DINING_TABLE_HEIGHT,-5.65);bottle(x,DINING_TABLE_HEIGHT,-4.35);}
  plantReal(46,-4,true);
 
  roundedRug(-39,-5,10,7,0x684238);framedArt(-40,3.55,-11.45,0x79523a,'stilllife',Math.PI);
  cyl(.32,.36,.08,-36,.04,-5,brass);cyl(.055,.07,2.15,-36,1.12,-5,brass,16);colliders.push({x:-36,z:-5,halfW:.36,halfD:.36});cyl(.42,.22,.38,-36,2.28,-5,mat(0xe0d2b4));sphere(.14,-36,2.05,-5,mat(0xffd99b,.3));
  box(2.6,.1,.75,-45.15,1.0,-2,oak,0,true);for(const dx of [-1,1])for(const dz of [-.25,.25])box(.1,.95,.1,-45.15+dx,.475,-2+dz,walnut);for(let i=0;i<7;i++){const colors=[0x7c342b,0x40533c,0xa17b4d,0x4b4662,0x9c5b38,0x384f60,0x8b783e];box(.18,.52,.62,-46+i*.28,1.31,-2,mat(colors[i]));}
- plantReal(-21,-5);sideTable(-36,-7);plate(-36,.84,-7);glassCup(-35.7,.84,-7);
+ plantReal(-21,-5);sideTable(-36,-7);plate(-36,SIDE_TABLE_HEIGHT,-7);
 
  roundedRug(-40,39,8,6,0x68483c);roundedRug(22,39,8,6,0x68483c);linenBed(-40,39);linenBed(22,39);
- for(const [x,z] of [[-43,35],[-37,35],[19,35],[25,35]]){sideTable(x,z);cyl(.12,.16,.3,x,1.0,z,mat(0xe5d8bd));sphere(.1,x,1.19,z,mat(0xffdca4,.28));}
+ for(const [x,z] of [[-43,35],[-37,35],[19,35],[25,35]]){sideTable(x,z);cyl(.12,.16,.3,x,SIDE_TABLE_HEIGHT+.15,z,mat(0xe5d8bd));sphere(.1,x,SIDE_TABLE_HEIGHT+.35,z,mat(0xffdca4,.28));}
  framedArt(-40,3.65,28.55,0x78523d);framedArt(22,3.65,28.55,0x78523d);
 
  for(let i=0;i<7;i++){box(.2,.42,.40,-16.9+i*.25,1.655,42,mat([0x783c31,0x41533e,0x9b794d][i%3]));}

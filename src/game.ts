@@ -9,6 +9,8 @@ import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interacti
 import { GameSession } from './domain/game-session.ts';
 import { createEnvironmentView, type WorldLight } from './infrastructure/environment-view.ts';
 import { RENDER_QUALITY, nativePixelRatio, createLightVisibility } from './infrastructure/render-quality.ts';
+import { createRenderDiagnostics } from './infrastructure/render-diagnostics.ts';
+import { createDustField } from './infrastructure/dust-field.ts';
 import { createMissionView } from './infrastructure/mission-view.ts';
 import { bindInput } from './infrastructure/input-controller.ts';
 import { HorrorDirector, type HudState } from './infrastructure/horror-director.ts';
@@ -57,6 +59,8 @@ export function init() {
   const colliders: Collider[] = [], lights: WorldLight[] = [];
   const environment = createEnvironmentView(scene, renderer, colliders, lights);
   const mission = createMissionView(scene);
+  const dust = createDustField(scene);
+  const diagnostics = createRenderDiagnostics(renderer,lights);
   const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
@@ -82,7 +86,11 @@ export function init() {
   function ready() {
     session.ready(); startButton.disabled = false; startButton.textContent = 'ENTRER';
   }
-  function render() { renderer.render(scene, camera); }
+  function render() {
+    dust.update(session.elapsed,camera,flashlight,renderer.getPixelRatio());
+    renderer.render(scene, camera);
+    diagnostics.update(performance.now());
+  }
   function resize() {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(nativePixelRatio(window.devicePixelRatio));
@@ -171,6 +179,7 @@ export function init() {
         if (sound.volume > loudest.volume) loudest = sound;
       }
     }
+    environment.updatePracticals(session.elapsed);
     if (loudest.volume > .01) director.play('electric', loudest.volume, loudest.pan);
   }
   function tick(delta: number): HudState | null {

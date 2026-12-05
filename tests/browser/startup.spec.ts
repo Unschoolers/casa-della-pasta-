@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs';
 test('production build boots both renderers and accepts gameplay input', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/');
+  // Shader compilation and exhausted WebGL resources can fail without throwing JS exceptions.
+  page.on('console', message => {
+    if (message.type() === 'error' && /three\.js|webgl|shader|gl_invalid|gl_out_of_memory/i.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
+  await page.goto('/?renderDebug=1');
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
   const expectedVersion = process.env.GITHUB_ACTIONS === 'true'
     ? `v${version} · build ${process.env.GITHUB_RUN_NUMBER}.${process.env.GITHUB_RUN_ATTEMPT} · ${process.env.GITHUB_SHA?.slice(0, 7)}`
@@ -31,5 +37,20 @@ test('production build boots both renderers and accepts gameplay input', async (
   await page.keyboard.up('KeyF');
   await page.keyboard.press('KeyF');
   await expect(page.locator('#flashlight-btn')).not.toHaveClass(/off/);
+  // Exercise light visibility changes while rotating in place through more than 360°.
+  const viewport = await page.locator('body > canvas').boundingBox();
+  if (!viewport) throw new Error('Missing world canvas bounds');
+  const left = viewport.x + viewport.width * .25;
+  const right = viewport.x + viewport.width * .75;
+  const y = viewport.y + viewport.height * .42;
+  const sweeps = Math.ceil((2 * Math.PI + .2) / ((right - left) * .004));
+  for (let i = 0; i < sweeps; i++) {
+    await page.mouse.move(left, y);
+    await page.mouse.down();
+    await page.mouse.move(right, y, { steps: 4 });
+    await page.mouse.up();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  }
+  await expect(page.locator('#render-diagnostics')).toContainText('maxTextures');
   expect(errors).toEqual([]);
 });

@@ -4,108 +4,51 @@ import { diningAssembly, bedroomAssembly, kitchenAssembly, type SeatAxis } from 
 import { createDiningTable, createSideTable, createChair, createPlate, createGlass, createBottle, furnitureCollider } from './furniture-view.ts';
 import { clamp } from '../math.ts';
 import type { Collider } from '../domain/collision-world.ts';
-import { buildRoomWalls, roomAt, WALL_HEIGHT } from '../domain/room-layout.ts';
+import { buildRoomWalls, roomAt, WALL_HEIGHT, visualWallSections, wallFaceRoomIds, type WallSection } from '../domain/room-layout.ts';
 import { restaurantDecor, roomDecorItems, validateRestaurantDecor, type DecorItem } from '../domain/room-decor.ts';
 import { LampFault, isFaultyFixture } from '../domain/lamp-fault.ts';
 import { RENDER_QUALITY } from './render-quality.ts';
 import { canvasContext } from './canvas-context.ts';
-export interface WorldLight { light: THREE.PointLight; base: number; fault: LampFault | null; roomId: number }
+import { createWallMaterials, normalFromCanvas, surfaceTexture } from './surface-materials.ts';
+import { candlePosition, flameIntensity } from '../domain/room-art.ts';
+export interface WorldLight { light: THREE.PointLight; base: number; fault: LampFault | null; roomId: number; flame?: { mesh:THREE.Mesh; phase:number } }
 interface Wall { x:number; y:number; z:number; w:number; h:number; d:number }
 
 // Three.js adapter: builds the static world and supplies collision geometry.
 export function createEnvironmentView(scene: THREE.Scene, renderer: THREE.WebGLRenderer, colliders: Collider[], lights: WorldLight[]) {
 const wallMeshes: Wall[] = [];
-const wallpaperTexture = createWallpaperTexture();
+const anisotropy=renderer.capabilities.getMaxAnisotropy();
+const wallMaterial=createWallMaterials(anisotropy);
 
-function createWallpaperTexture(){
- const canvas=document.createElement("canvas");
- canvas.width=canvas.height=RENDER_QUALITY.wallpaperSize;
- const ctx=canvasContext(canvas);
- ctx.scale(RENDER_QUALITY.wallpaperSize/512,RENDER_QUALITY.wallpaperSize/512);
-
- const base=ctx.createLinearGradient(0,0,512,512);
- base.addColorStop(0,"#786044");base.addColorStop(.5,"#594333");base.addColorStop(1,"#40312a");
- ctx.fillStyle=base;ctx.fillRect(0,0,512,512);
-
- for(let x=0;x<512;x+=48){
-  ctx.fillStyle="rgba(12,9,8,.20)";ctx.fillRect(x,0,5,512);
-  ctx.fillStyle="rgba(174,137,96,.08)";ctx.fillRect(x+7,0,2,512);
-  ctx.fillStyle="rgba(8,6,6,.12)";ctx.fillRect(x+29,0,1,512);
+function createWall(section:WallSection){
+ const {x,y,z,height:h,halfW,halfD}=section,w=halfW*2,d=halfD*2;
+ const geometry=new THREE.BoxGeometry(w,h,d);
+ const uv=geometry.attributes.uv;
+ // Tile in geometry rather than cloning textures for each face.
+ const sizes=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ const origins=[[-z-d/2,y-h/2],[z-d/2,y-h/2],[0,0],[0,0],[x-w/2,y-h/2],[-x-w/2,y-h/2]];
+ for(let face=0;face<6;face++)for(let vertex=face*4;vertex<face*4+4;vertex++){
+  uv.setXY(vertex,(origins[face][0]+uv.getX(vertex)*sizes[face][0])/4,
+    (origins[face][1]+uv.getY(vertex)*sizes[face][1])/3);
  }
-
- for(let y=32;y<512;y+=128){
-  for(let x=24;x<512;x+=96){
-   ctx.save();ctx.translate(x,y);
-   ctx.strokeStyle="rgba(224,177,115,.38)";ctx.lineWidth=2.5;
-   ctx.beginPath();ctx.ellipse(0,0,22,34,0,0,Math.PI*2);ctx.stroke();
-   ctx.strokeStyle="rgba(231,184,123,.42)";ctx.lineWidth=3;
-   for(let i=-3;i<=3;i++){
-    ctx.beginPath();ctx.moveTo(i*3,17);ctx.bezierCurveTo(i*8,3,i*8,-10,i*3,-23);ctx.stroke();
-   }
-   ctx.beginPath();ctx.moveTo(-12,7);ctx.lineTo(12,7);ctx.moveTo(-9,3);ctx.lineTo(9,11);ctx.stroke();
-   ctx.strokeStyle="rgba(160,126,83,.19)";ctx.lineWidth=1.5;
-   ctx.beginPath();ctx.moveTo(0,27);ctx.lineTo(0,-28);ctx.stroke();
-   for(let k=0;k<5;k++){
-    const yy=18-k*9;
-    ctx.beginPath();ctx.ellipse(-5,yy-3,3,7,-.6,0,Math.PI*2);ctx.stroke();
-    ctx.beginPath();ctx.ellipse(5,yy-7,3,7,.6,0,Math.PI*2);ctx.stroke();
-   }
-   ctx.restore();
-  }
- }
-
- for(let i=0;i<95;i++){
-  const x=(i*137.5)%512,y=(i*83.7)%512,r=5+(i%9)*2;
-  ctx.fillStyle=i%3===0?"rgba(8,7,6,.12)":"rgba(154,111,72,.055)";
-  ctx.beginPath();ctx.ellipse(x,y,r*1.5,r,((i%7)/7),0,Math.PI*2);ctx.fill();
- }
- ctx.strokeStyle="rgba(10,8,7,.28)";ctx.lineWidth=1.3;
- ctx.beginPath();ctx.moveTo(75,0);ctx.lineTo(69,42);ctx.lineTo(82,73);ctx.lineTo(73,111);
- ctx.moveTo(420,270);ctx.lineTo(408,302);ctx.lineTo(416,328);ctx.lineTo(397,366);ctx.stroke();
-
- const texture=new THREE.CanvasTexture(canvas);
- texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
- texture.repeat.set(1,1);
- texture.colorSpace=THREE.SRGBColorSpace;
- texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
- return texture;
-}
-
-function createWall(w:number,h:number,d:number,x:number,y:number,z:number,blocksPlayer=true){
- function wallpaperMaterial(faceWidth:number,faceHeight:number){
-   const faceTexture=wallpaperTexture.clone();
-   faceTexture.wrapS=THREE.RepeatWrapping;
-   faceTexture.wrapT=THREE.RepeatWrapping;
-   faceTexture.repeat.set(Math.max(faceWidth,0.15)/4,Math.max(faceHeight,0.15)/3);
-   faceTexture.needsUpdate=true;
-   return new THREE.MeshStandardMaterial({
-     map:faceTexture, color:0xffffff, emissive:0x292018,
-     emissiveMap:faceTexture, emissiveIntensity:0.09,
-     roughness:1, metalness:0
-   });
- }
- const wallGeometry=new THREE.BoxGeometry(w,h,d);
- const wall=new THREE.Mesh(wallGeometry,[
-   wallpaperMaterial(d,h), wallpaperMaterial(d,h),
-   wallpaperMaterial(w,d), wallpaperMaterial(w,d),
-   wallpaperMaterial(w,h), wallpaperMaterial(w,h)
- ]);
- wall.position.set(x,y,z);
- wall.castShadow=true;wall.receiveShadow=true;
- scene.add(wall);
- wallMeshes.push({x,y,z,w,h,d});if(blocksPlayer) colliders.push({x,z,halfW:w/2,halfD:d/2,wall:true});
- return wall;
+ const wall=new THREE.Mesh(geometry,wallFaceRoomIds(section).map(wallMaterial));
+ wall.position.set(x,y,z);wall.castShadow=true;wall.receiveShadow=true;scene.add(wall);
+ wallMeshes.push({x,y,z,w,h,d});
 }
 
 function createEnvironment(){
  validateRestaurantDecor(restaurantDecor);
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({map:floorTexture(),color:0x99918a,roughness:.94}));
+ const floorCanvas=paintFloor();
+ const floorMap=surfaceTexture(floorCanvas,anisotropy,true),floorNormal=normalFromCanvas(floorCanvas,anisotropy,1.8);
+ floorMap.repeat.set(20,20);floorNormal.repeat.copy(floorMap.repeat);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({map:floorMap,normalMap:floorNormal,normalScale:new THREE.Vector2(.55,.55),color:0x99918a,roughness:.94}));
  floor.rotation.x=-Math.PI/2;scene.add(floor);
  const ceiling=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({color:0x090807,side:THREE.DoubleSide}));
  ceiling.rotation.x=Math.PI/2;ceiling.position.y=WALL_HEIGHT;scene.add(ceiling);
 
  for(const wall of buildRoomWalls()) {
-  createWall(wall.halfW*2,wall.height,wall.halfD*2,wall.x,wall.y,wall.z,wall.blocksMovement);
+  if(wall.blocksMovement)colliders.push({x:wall.x,z:wall.z,halfW:wall.halfW,halfD:wall.halfD,wall:true});
+  for(const section of visualWallSections(wall))createWall(section);
  }
 
  const mats={wood:new THREE.MeshStandardMaterial({color:0x684126,roughness:.8}),dark:new THREE.MeshStandardMaterial({color:0x292326,metalness:.25,roughness:.55}),cream:new THREE.MeshStandardMaterial({color:0xc8a879,roughness:.85}),red:new THREE.MeshStandardMaterial({color:0x72251e,roughness:.8}),steel:new THREE.MeshStandardMaterial({color:0x697176,metalness:.7,roughness:.35}),green:new THREE.MeshStandardMaterial({color:0x34452b,roughness:.9}),gold:new THREE.MeshStandardMaterial({color:0xb68a42,metalness:.45,roughness:.4})};
@@ -137,6 +80,24 @@ function createEnvironment(){
    mountWall(m,x,z,4.8,3.8,ry,.018);
  }
 
+ const waxMaterial=new THREE.MeshStandardMaterial({color:0xd8bc88,roughness:.72});
+ const flameMaterial=new THREE.MeshBasicMaterial({color:0xffca72});
+ const flameGeometry=new THREE.SphereGeometry(.055,10,8);
+ function practicalLight(x:number,y:number,z:number,color:number,power:number,range:number,flame?:THREE.Mesh){
+  const room=roomAt(x,z);
+  if(!room)throw new Error('Practical light outside room');
+  const source=new THREE.PointLight(color,power,range,2);
+  source.position.set(x,y,z);source.visible=false;scene.add(source);
+  lights.push({light:source,base:power,fault:null,roomId:room.id,
+    ...(flame?{flame:{mesh:flame,phase:(x*3.17+z*7.21)}}:{})});
+ }
+ function candle(x:number,y:number,z:number){
+  cyl(.13,.15,.035,x,y+.0175,z,mats.gold,16);
+  cyl(.075,.085,.24,x,y+.155,z,waxMaterial,16);
+  const flame=add(new THREE.Mesh(flameGeometry,flameMaterial),x,y+.33,z);
+  flame.scale.set(.6,1.35,.6);
+  practicalLight(x,y+.34,z,0xffa84e,8,2.8,flame);
+ }
  const mat=(color:number,rough=.72,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
  const walnut=mat(0x493020), oak=mat(0x765238), linen=mat(0xe6ddc9), porcelain=mat(0xf8f5ed,.2), brass=mat(0x98703c,.32,.72), steel=mat(0x8b969b,.28,.78), glass=new THREE.MeshPhysicalMaterial({color:0xd8e4df,roughness:.12,metalness:0,transparent:true,opacity:.55}), leafMat=mat(0x365536,.86), leafLight=mat(0x587446,.82), tomato=mat(0xb83d27,.58), herb=mat(0x52713a,.85);
  function addFurniture(group:THREE.Group,solid=false){scene.add(group);if(solid)colliders.push(furnitureCollider(group));return group;}
@@ -151,6 +112,7 @@ function createEnvironment(){
    glassCup(seat.glass.x,layout.surface.y,seat.glass.z);
   }
   bottle(layout.bottle.x,layout.surface.y,layout.bottle.z);
+  const candleAt=candlePosition({x,z},axis);candle(candleAt.x,layout.surface.y,candleAt.z);
  }
  function kitchen(x:number,z:number,width:number,depth:number,height:number,prep:boolean){
   const layout=kitchenAssembly({x,z},width,depth,height,prep);
@@ -254,13 +216,16 @@ function createEnvironment(){
     for(let i=0;i<7;i++){const colors=[0x7c342b,0x40533c,0xa17b4d,0x4b4662,0x9c5b38,0x384f60,0x8b783e];box(.18,.52,.62,x-.85+i*.28,1.31,z,mat(colors[i]));}
     break;
    case 'loungeTable': sideTable(x,z);plate(x,SIDE_TABLE_HEIGHT,z);break;
-   case 'officeDesk':
+   case 'officeDesk': {
     box(1.35,1.2,.9,x,.6,z,oak,0,true);
     box(.34,.42,.26,x,1.41,z,mat(0x9a8c73));
     cyl(.12,.14,.035,x+.5,1.2175,z,brass);
     cyl(.035,.045,.48,x+.5,1.475,z,brass,12);
     cyl(.035,.035,.45,x+.36,1.825,z,brass,12).rotation.z=.7;
-    cyl(.2,.28,.16,x+.2,1.985,z,brass,20);break;
+    cyl(.2,.28,.16,x+.2,1.985,z,brass,20);
+    const bulb=add(new THREE.Mesh(flameGeometry,flameMaterial),x+.2,1.87,z);bulb.scale.set(1.3,.6,1.3);
+    practicalLight(x+.2,1.83,z,0xffcf89,22,3.5);break;
+   }
    case 'officeShelf':
     shelf(x,z,2.5);
     for(let i=0;i<7;i++)box(.2,.42,.40,x-.9+i*.25,1.655,z,mat([0x783c31,0x41533e,0x9b794d][i%3]));
@@ -327,14 +292,14 @@ function createEnvironment(){
   // Opaque volumetric scenery casts real static shadows. Transparent glass and
   // flat decorative surfaces must not become opaque blockers of light.
   const materials=Array.isArray(object.material)?object.material:[object.material];
-  if(!(object.geometry instanceof THREE.PlaneGeometry)&&materials.every(m=>!m.transparent))object.castShadow=true;
+  if(!(object.geometry instanceof THREE.PlaneGeometry)&&materials.every(m=>!m.transparent && m!==flameMaterial))object.castShadow=true;
  });
 }
 
-function floorTexture(){
+function paintFloor(){
  const c=document.createElement('canvas');c.width=c.height=RENDER_QUALITY.floorSize;const g=canvasContext(c);g.scale(RENDER_QUALITY.floorSize/256,RENDER_QUALITY.floorSize/256);
  for(let j=0;j<8;j++){const y=j*32;g.fillStyle=['#443027','#49352a','#382822','#523b2e'][j%4];g.fillRect(0,y,256,32);g.fillStyle='#211915';g.fillRect(0,y,256,2);g.fillRect((j%2)*128,y,2,32);g.fillRect((j%2)*128+127,y,2,32);for(let i=0;i<11;i++){g.fillStyle=i%3?'#120d0a28':'#b58d6530';g.fillRect((i*47+j*17)%256,y+4+(i*7)%24,40+i*5,1);}}
- const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(20,20);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;
+ return c;
 }
 function mountWall(object:THREE.Object3D,x:number,z:number,width:number,y:number,_preferred:number,offset:number){
  const room=roomAt(x,z);
@@ -355,5 +320,12 @@ function addContactShadows(){
 }
 
 createEnvironment();
-return { addContactShadows };
+return { addContactShadows, updatePracticals(time:number){
+ for(const entry of lights){
+  if(!entry.flame)continue;
+  const variation=flameIntensity(time,entry.flame.phase);
+  entry.light.intensity=entry.base*.78*variation;
+  entry.flame.mesh.scale.y=1.35*variation;
+ }
+} };
 }

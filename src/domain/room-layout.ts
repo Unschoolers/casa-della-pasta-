@@ -93,3 +93,29 @@ export function buildRoomWalls(): WallSection[] {
   }
   return walls;
 }
+
+/** Interior bounds shared by visual systems; collision sections remain unchanged. */
+export function roomBounds(room: Room) {
+  return { minX:xs[room.column]+WALL_THICKNESS/2, maxX:xs[room.column+1]-WALL_THICKNESS/2,
+    minZ:zs[room.row]+WALL_THICKNESS/2, maxZ:zs[room.row+1]-WALL_THICKNESS/2 };
+}
+
+/** Exterior faces must be split at room boundaries to give each room its own finish. */
+export function visualWallSections(wall: WallSection): WallSection[] {
+  const horizontal=wall.halfW>wall.halfD;
+  const edges=horizontal?xs:zs;
+  const center=horizontal?wall.x:wall.z, half=horizontal?wall.halfW:wall.halfD;
+  const start=center-half,end=center+half;
+  const cuts=[start,...edges.filter(edge=>edge>start&&edge<end),end];
+  return cuts.slice(0,-1).map((a,i)=>{
+    const b=cuts[i+1],middle=(a+b)/2,length=b-a;
+    return horizontal?{...wall,x:middle,halfW:length/2}:{...wall,z:middle,halfD:length/2};
+  });
+}
+
+/** BoxGeometry material order: +X, -X, +Y, -Y, +Z, -Z. */
+export function wallFaceRoomIds(wall: WallSection): readonly (number|undefined)[] {
+  const {x,z,halfW,halfD}=wall;
+  return [roomAt(x+halfW+.01,z)?.id,roomAt(x-halfW-.01,z)?.id,
+    undefined,undefined,roomAt(x,z+halfD+.01)?.id,roomAt(x,z-halfD-.01)?.id];
+}

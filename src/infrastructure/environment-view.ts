@@ -7,6 +7,7 @@ import type { Collider } from '../domain/collision-world.ts';
 import { buildRoomWalls, roomAt, WALL_HEIGHT } from '../domain/room-layout.ts';
 import { restaurantDecor, roomDecorItems, validateRestaurantDecor, type DecorItem } from '../domain/room-decor.ts';
 import { LampFault, isFaultyFixture } from '../domain/lamp-fault.ts';
+import { RENDER_QUALITY } from './render-quality.ts';
 import { canvasContext } from './canvas-context.ts';
 export interface WorldLight { light: THREE.PointLight; base: number; fault: LampFault | null; roomId: number }
 interface Wall { x:number; y:number; z:number; w:number; h:number; d:number }
@@ -18,8 +19,9 @@ const wallpaperTexture = createWallpaperTexture();
 
 function createWallpaperTexture(){
  const canvas=document.createElement("canvas");
- canvas.width=canvas.height=512;
+ canvas.width=canvas.height=RENDER_QUALITY.wallpaperSize;
  const ctx=canvasContext(canvas);
+ ctx.scale(RENDER_QUALITY.wallpaperSize/512,RENDER_QUALITY.wallpaperSize/512);
 
  const base=ctx.createLinearGradient(0,0,512,512);
  base.addColorStop(0,"#786044");base.addColorStop(.5,"#594333");base.addColorStop(1,"#40312a");
@@ -65,7 +67,7 @@ function createWallpaperTexture(){
  texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
  texture.repeat.set(1,1);
  texture.colorSpace=THREE.SRGBColorSpace;
- texture.anisotropy=Math.min(renderer.capabilities.getMaxAnisotropy(),4);
+ texture.anisotropy=renderer.capabilities.getMaxAnisotropy();
  return texture;
 }
 
@@ -114,7 +116,7 @@ function createEnvironment(){
   const l=new THREE.PointLight(color,intensity*65,18,2);
   l.position.set(x,5.0,z);
   l.castShadow=true;
-  l.shadow.mapSize.set(256,256);
+  l.shadow.mapSize.setScalar(RENDER_QUALITY.pointShadowSize);
   l.shadow.camera.near=.3;l.shadow.camera.far=18;
   l.shadow.bias=-.001;l.shadow.normalBias=.04;
   l.shadow.autoUpdate=false;l.shadow.needsUpdate=true;
@@ -319,13 +321,20 @@ function createEnvironment(){
   }
  }
  for(const entry of restaurantDecor)for(const item of roomDecorItems(entry))renderItem(item);
- scene.traverse(object=>{if(object instanceof THREE.Mesh)object.receiveShadow=true;});
+ scene.traverse(object=>{
+  if(!(object instanceof THREE.Mesh))return;
+  object.receiveShadow=true;
+  // Opaque volumetric scenery casts real static shadows. Transparent glass and
+  // flat decorative surfaces must not become opaque blockers of light.
+  const materials=Array.isArray(object.material)?object.material:[object.material];
+  if(!(object.geometry instanceof THREE.PlaneGeometry)&&materials.every(m=>!m.transparent))object.castShadow=true;
+ });
 }
 
 function floorTexture(){
- const c=document.createElement('canvas');c.width=c.height=256;const g=canvasContext(c);
+ const c=document.createElement('canvas');c.width=c.height=RENDER_QUALITY.floorSize;const g=canvasContext(c);g.scale(RENDER_QUALITY.floorSize/256,RENDER_QUALITY.floorSize/256);
  for(let j=0;j<8;j++){const y=j*32;g.fillStyle=['#443027','#49352a','#382822','#523b2e'][j%4];g.fillRect(0,y,256,32);g.fillStyle='#211915';g.fillRect(0,y,256,2);g.fillRect((j%2)*128,y,2,32);g.fillRect((j%2)*128+127,y,2,32);for(let i=0;i<11;i++){g.fillStyle=i%3?'#120d0a28':'#b58d6530';g.fillRect((i*47+j*17)%256,y+4+(i*7)%24,40+i*5,1);}}
- const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(20,20);t.colorSpace=THREE.SRGBColorSpace;return t;
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(20,20);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=renderer.capabilities.getMaxAnisotropy();return t;
 }
 function mountWall(object:THREE.Object3D,x:number,z:number,width:number,y:number,_preferred:number,offset:number){
  const room=roomAt(x,z);

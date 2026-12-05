@@ -4,11 +4,11 @@ import { CollisionWorld, type Collider } from './domain/collision-world.ts';
 import { NavigationGrid } from './domain/navigation-grid.ts';
 import { zoneAt } from './domain/zones.ts';
 import { electricalSound } from './domain/lamp-fault.ts';
-import { roomAt } from './domain/room-layout.ts';
 import { Enemy } from './domain/enemy.ts';
 import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interaction } from './domain/mission.ts';
 import { GameSession } from './domain/game-session.ts';
 import { createEnvironmentView, type WorldLight } from './infrastructure/environment-view.ts';
+import { RENDER_QUALITY, nativePixelRatio, createLightVisibility } from './infrastructure/render-quality.ts';
 import { createMissionView } from './infrastructure/mission-view.ts';
 import { bindInput } from './infrastructure/input-controller.ts';
 import { HorrorDirector, type HudState } from './infrastructure/horror-director.ts';
@@ -32,19 +32,20 @@ export function init() {
   const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .1, 300);
   const playerHeight = 1.7, spawn = { x: 4, z: 0 };
   camera.position.set(spawn.x, playerHeight, spawn.z);
-  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: RENDER_QUALITY.antialias, powerPreference: 'high-performance' });
   renderer.setSize(innerWidth, innerHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+  renderer.setPixelRatio(nativePixelRatio(window.devicePixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   Object.assign(renderer.domElement.style, { position: 'fixed', inset: '0', zIndex: '0' });
   document.body.appendChild(renderer.domElement);
   scene.add(new THREE.HemisphereLight(0x68637a, 0x32241c, .22 * Math.PI));
   const flashlight = new THREE.SpotLight(0xffe4bd, 72, 27, Math.PI / 6, .65, 2);
   flashlight.castShadow = true;
-  flashlight.shadow.mapSize.set(512, 512);
+  flashlight.shadow.mapSize.setScalar(RENDER_QUALITY.flashlightShadowSize);
   flashlight.shadow.camera.near = .1;
   flashlight.shadow.camera.far = 27;
   flashlight.shadow.bias = -.001;
@@ -56,6 +57,7 @@ export function init() {
   const colliders: Collider[] = [], lights: WorldLight[] = [];
   const environment = createEnvironmentView(scene, renderer, colliders, lights);
   const mission = createMissionView(scene);
+  const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
   environment.addContactShadows();
@@ -83,7 +85,7 @@ export function init() {
   function render() { renderer.render(scene, camera); }
   function resize() {
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
+    renderer.setSize(innerWidth, innerHeight); renderer.setPixelRatio(nativePixelRatio(window.devicePixelRatio));
   }
   function updateZone() {
     const name = zoneAt(camera.position.x, camera.position.z);
@@ -156,16 +158,12 @@ export function init() {
   }
   function updateLighting(delta: number) {
     const p = camera.position;
-    const room = roomAt(p.x,p.z);
-    const sorted = lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>
-      Number(b.l.roomId===room?.id)-Number(a.l.roomId===room?.id) || a.d-b.d);
-    // Prioritize the current room, with nearby fixtures visible through openings.
-    const active = new Set(sorted.slice(0,3).map(o=>o.l));
+    lightVisibility.update();
     let loudest = { volume: 0, pan: 0 };
     for (const l of lights) {
-      l.light.visible = active.has(l);
+      l.light.visible = lightVisibility.contributes(l.light);
       const fault = l.fault?.advance(delta);
-      // Keep the normal exposure and the existing shadow/light budget.
+      // Preserve normal exposure and independent electrical faults.
       l.light.intensity = l.base * .78 * (fault?.intensity ?? 1);
       if (fault?.crackle) {
         const source = l.light.position;
@@ -185,5 +183,5 @@ export function init() {
     return { elapsed:session.elapsed,threat:session.threat,stamina:session.stamina,battery:session.battery,nearby:!!nearby,direction };
   }
   window.addEventListener('resize',resize);
-  new Phaser.Game({type:Phaser.WEBGL,parent:'phaser-hud',transparent:true,width:innerWidth,height:innerHeight,scale:{mode:Phaser.Scale.RESIZE},input:{keyboard:false,mouse:false,touch:false},audio:{disableWebAudio:false},scene:director,render:{antialias:true},fps:{target:60}});
+  new Phaser.Game({type:Phaser.WEBGL,parent:'phaser-hud',transparent:true,width:innerWidth,height:innerHeight,scale:{mode:Phaser.Scale.RESIZE},input:{keyboard:false,mouse:false,touch:false},audio:{disableWebAudio:false},scene:director,render:{antialias:true},fps:{target:60,limit:0}});
 }

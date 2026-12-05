@@ -16,7 +16,7 @@ L'adaptateur d'entrée combine clavier et tactile; HorrorDirector reçoit un ét
 
 `domain/room-layout.ts` décrit les 30 cellules du plan existant, leurs 49 ouvertures et les sections de mur communes au rendu et aux collisions. Les cloisons rejoignent les murs extérieurs (pas de couloir périphérique), avec une ouverture libre de 1,8 × 2,9 unités par séparation. Les linteaux ferment l'espace au-dessus des passages sans bloquer la navigation au sol. Les zones de mission et la sortie restent inchangées.
 
-L'adaptateur Three.js conserve les luminaires thématiques et complète les pièces sans source lumineuse. Les cloisons projettent des ombres; les ombres des luminaires statiques sont mises en cache. Au plus trois luminaires proches sont actifs, en privilégiant la pièce actuelle. La torche projette une ombre dynamique. Les tests vérifient la géométrie et la traversabilité du décor meublé sans GPU; le rendu et le coût des ombres doivent être validés sur mobile réel.
+L'adaptateur Three.js conserve les luminaires thématiques et complète les pièces sans source lumineuse. Les cloisons projettent des ombres; les ombres des luminaires statiques sont mises en cache. Toutes les sources susceptibles de contribuer à l'image sont actives, sans plafond arbitraire. La torche projette une ombre dynamique. Les tests vérifient la géométrie et la traversabilité du décor meublé sans GPU; le rendu et le coût des ombres doivent être validés sur mobile réel.
 
 ## Composition du mobilier
 
@@ -32,7 +32,11 @@ Les tests du domaine couvrent le catalogue et les cas invalides. Le test du déc
 
 Seuls six luminaires identifiés par leurs coordonnées sont défectueux; les autres restent stables. `domain/lamp-fault.ts` possède un état indépendant par luminaire (stable, baisse de tension, coupure, tentative de reprise, récupération). Les durées varient de manière aléatoire à chaque transition et chaque partie. Les coupures principales durent 2 à 6 secondes, avec au maximum une tentative ratée supplémentaire; les transitions ne produisent pas de stroboscope périodique. Le modèle est indépendant du rendu et reçoit une source aléatoire injectable pour les tests.
 
-L'orchestration avance les pannes même hors du champ de vision, conserve au plus trois sources actives et ne recalcule pas les ombres statiques. Le son de contact est bref, déclenché uniquement aux transitions, atténué par la distance et les murs, et panoramiqué selon l'orientation du joueur. Le son le plus audible est sélectionné si plusieurs transitions coïncident.
+L'orchestration avance les pannes même hors du champ de vision, conserve toutes les sources dont le volume d'influence croise le frustum de la caméra et ne recalcule pas les ombres statiques. Le son de contact est bref, déclenché uniquement aux transitions, atténué par la distance et les murs, et panoramiqué selon l'orientation du joueur. Le son le plus audible est sélectionné si plusieurs transitions coïncident.
+
+## Profil graphique haut de gamme
+
+Le rendu Three.js utilise la densité native de l'écran, l'anticrénelage MSAA demandé au navigateur, le filtrage anisotrope maximal exposé par le GPU, des textures de papier peint et de sol de 1024 × 1024, des ombres ponctuelles de 1024 × 1024 par face et une ombre de torche de 2048 × 2048. Les meubles opaques projettent et reçoivent des ombres; les vitres ne deviennent pas des obstacles opaques. Les ombres des luminaires statiques restent mises en cache; l'ennemi reçoit les ombres mais n'est pas intégré aux cartes statiques. Le nombre de lumières n'est pas limité; seuls les volumes sans contribution possible à l'image sont exclus. Pas de réduction automatique de qualité, ni de plafond de FPS Phaser (`fps.limit: 0`). Les limites du navigateur et du GPU restent applicables. Le profil concerne le rendu 3D; le HUD Phaser garde son échelle logique. La charge mémoire des ombres et la fluidité à la résolution native doivent être mesurées sur un téléphone haut de gamme réel.
 
 ## Règles de développement
 

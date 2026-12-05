@@ -26,8 +26,10 @@ function createWall(section:WallSection){
  const uv=geometry.attributes.uv;
  // Tile in geometry rather than cloning textures for each face.
  const sizes=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]];
+ const origins=[[-z-d/2,y-h/2],[z-d/2,y-h/2],[0,0],[0,0],[x-w/2,y-h/2],[-x-w/2,y-h/2]];
  for(let face=0;face<6;face++)for(let vertex=face*4;vertex<face*4+4;vertex++){
-  uv.setXY(vertex,uv.getX(vertex)*sizes[face][0]/4,uv.getY(vertex)*sizes[face][1]/3);
+  uv.setXY(vertex,(origins[face][0]+uv.getX(vertex)*sizes[face][0])/4,
+    (origins[face][1]+uv.getY(vertex)*sizes[face][1])/3);
  }
  const wall=new THREE.Mesh(geometry,wallFaceRoomIds(section).map(wallMaterial));
  wall.position.set(x,y,z);wall.castShadow=true;wall.receiveShadow=true;scene.add(wall);

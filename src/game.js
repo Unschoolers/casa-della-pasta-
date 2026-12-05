@@ -337,7 +337,7 @@ function updateMovement(delta){
 }
 
 function updateZone(){
- const x=camera.position.x,z=camera.position.z;let name='Grand Hall';
+ const x=camera.position.x,z=camera.position.z;let name;
  if(z<-30){if(x<-18)name='Trattoria & Restaurant';else if(x<12)name='Cuisine Professionnelle';else name='Salle à Manger & Bar';}
  else if(z<-12){if(x<-18)name='Salon Familial';else if(x<12)name='Cuisine & Réserves';else name='Salle Privée';}
  else if(z<8){if(x<-18)name='Salon & Détente';else if(x<12)name='Grand Hall';else name='Salle à Manger';}

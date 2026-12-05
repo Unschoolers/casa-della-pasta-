@@ -98,7 +98,13 @@ function createEnvironment(){
   flame.scale.set(.6,1.35,.6);
   practicalLight(x,y+.34,z,0xffa84e,8,2.8,flame);
  }
- const mat=(color:number,rough=.72,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+ const materialCache=new Map<string,THREE.MeshStandardMaterial>();
+ function mat(color:number,rough=.72,metal=0){
+  const key=color+':'+rough+':'+metal;
+  let material=materialCache.get(key);
+  if(!material){material=new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});materialCache.set(key,material);}
+  return material;
+ }
  const walnut=mat(0x493020), oak=mat(0x765238), linen=mat(0xe6ddc9), porcelain=mat(0xf8f5ed,.2), brass=mat(0x98703c,.32,.72), steel=mat(0x8b969b,.28,.78), glass=new THREE.MeshPhysicalMaterial({color:0xd8e4df,roughness:.12,metalness:0,transparent:true,opacity:.55}), leafMat=mat(0x365536,.86), leafLight=mat(0x587446,.82), tomato=mat(0xb83d27,.58), herb=mat(0x52713a,.85);
  function addFurniture(group:THREE.Group,solid=false){scene.add(group);if(solid)colliders.push(furnitureCollider(group));return group;}
  function table(x:number,z:number,w=3.2,d=2.2){return addFurniture(createDiningTable(x,z,w,d,{top:mats.wood,legs:mats.dark}),true);}

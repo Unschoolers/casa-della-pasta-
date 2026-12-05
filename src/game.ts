@@ -10,6 +10,7 @@ import { GameSession } from './domain/game-session.ts';
 import { createEnvironmentView, type WorldLight } from './infrastructure/environment-view.ts';
 import { RENDER_QUALITY, nativePixelRatio, createLightVisibility, createTorchShadowCache } from './infrastructure/render-quality.ts';
 import { batchStaticWorld } from './infrastructure/static-world-batching.ts';
+import { warmupRenderer } from './infrastructure/render-warmup.ts';
 import { createRenderDiagnostics } from './infrastructure/render-diagnostics.ts';
 import { createDustField } from './infrastructure/dust-field.ts';
 import { createMissionView } from './infrastructure/mission-view.ts';
@@ -96,7 +97,19 @@ export function init() {
     look: (yaw, pitch) => camera.rotation.set(pitch, yaw, 0, 'YXZ'),
   });
   function ready() {
-    session.ready(); startButton.disabled = false; startButton.textContent = 'ENTRER';
+    startButton.disabled=true;
+    void warmupRenderer(renderer,scene,camera,lights,spawn,()=>{
+      torchShadow.update();
+      renderer.render(scene,camera);
+    },message=>{startButton.textContent=message;}).then(stats=>{
+      diagnostics.setWarmupStats(stats);
+      torchShadow.invalidate();
+      session.ready();startButton.disabled=false;startButton.textContent='ENTRER';
+    }).catch((error:unknown)=>{
+      console.error('THREE WebGL startup warmup failed',error);
+      startButton.textContent='ERREUR DE RENDU';
+      element('intro').textContent='Préparation graphique impossible. Recharge la page et exporte le diagnostic DEBUG.';
+    });
   }
   function render() {
     dust.update(session.elapsed,camera,flashlight,renderer.getPixelRatio());
@@ -196,7 +209,7 @@ export function init() {
     if (loudest.volume > .01) director.play('electric', loudest.volume, loudest.pan);
   }
   function tick(delta: number): HudState | null {
-    if (!session.isPlaying) { render(); return null; }
+    if (!session.isPlaying) return null;
     session.advanceTime(delta); updateMovement(delta); updateEnemy(delta);
     if (!session.isPlaying) return null;
     updateInteraction(); updateLighting(delta);

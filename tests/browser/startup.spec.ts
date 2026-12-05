@@ -1,8 +1,12 @@
 import { test, expect } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 test('production build boots both renderers and accepts gameplay input', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+  await expect(page.locator('#app-version')).toHaveText(`v${version}`);
+  await expect(page.locator('#app-version')).toBeVisible();
   const start = page.locator('#start-btn');
   await expect(start).toHaveText('ENTRER', { timeout: 90000 });
   await expect(page.locator('body > canvas')).toHaveCount(1);

@@ -7,6 +7,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   let status='OK',lastUpdate=-Infinity;
   const panel=enabled?document.createElement('pre'):null;
   if(panel){
+    panel.id='render-diagnostics';
     Object.assign(panel.style,{position:'fixed',top:'100px',left:'10px',zIndex:'99',
       pointerEvents:'none',background:'#000d',color:'#fff',padding:'10px',
       fontSize:'12px',maxWidth:'calc(100vw - 20px)',whiteSpace:'pre-wrap'});

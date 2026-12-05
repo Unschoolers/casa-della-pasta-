@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { CollisionWorld, type Collider } from '../../src/domain/collision-world.ts';
 import { NavigationGrid } from '../../src/domain/navigation-grid.ts';
 import { buildRoomWalls, roomAt, rooms, roomOpenings, OPENING_WIDTH, OPENING_HEIGHT, WALL_HEIGHT } from '../../src/domain/room-layout.ts';
+import { restaurantDecor, decorFootprints } from '../../src/domain/room-decor.ts';
 import { ENEMY_SPAWN } from '../../src/domain/enemy.ts';
 import { PAGES, EXIT } from '../../src/domain/mission.ts';
 import { RENDER_QUALITY } from '../../src/infrastructure/render-quality.ts';
@@ -55,6 +56,13 @@ test('furnished environment connects all rooms and mission targets and lights ea
     if (descriptor) Object.defineProperty(globalThis, 'document', descriptor);
     else Reflect.deleteProperty(globalThis, 'document');
   }
+  const declared=restaurantDecor.flatMap(room=>room.items.flatMap(decorFootprints));
+  const contains=(a:Collider,b:Collider)=>Math.abs(a.x-b.x)+b.halfW<=a.halfW+1e-6
+    && Math.abs(a.z-b.z)+b.halfD<=a.halfD+1e-6;
+  for(const solid of colliders.filter(c=>!c.wall)){
+    assert.ok(declared.some(footprint=>contains(footprint,solid)),
+      'Rendered collider outside declared footprint: '+JSON.stringify(solid));
+  }
   const world = new CollisionWorld(colliders);
   const grid = new NavigationGrid((x,z,radius) => world.canMove(x,z,radius));
   const spawn = { x: 4, z: 0 };
@@ -69,8 +77,6 @@ test('furnished environment connects all rooms and mission targets and lights ea
     assert.ok(Math.hypot(body.x - opening.x - dx, body.z - opening.z - dz) < 1e-8,
       'blocked doorway: ' + JSON.stringify(opening));
   }
-  assert.equal(lights.filter(l => l.fault !== null).length, 6);
-  assert.ok(lights.filter(l => l.fault === null).length > lights.length / 2);
   for (const room of rooms) {
     assert.equal(roomAt(room.x, room.z)?.id, room.id);
     assert.ok(lights.some(l => l.roomId === room.id && l.light.castShadow), 'unlit room ' + room.id);
@@ -131,6 +137,8 @@ test('furnished environment connects all rooms and mission targets and lights ea
       assert.ok(hit && Math.abs(hit.point.y-item.position.y)<1e-5,'unsupported or intersecting '+item.name+' at '+item.position.toArray());
     }
   }
+  assert.equal(lights.filter(l => l.fault !== null).length, 6);
+  assert.ok(lights.filter(l => l.fault === null).length > lights.length / 2);
   const shadowCasters = scene.children.filter(child => child instanceof THREE.Mesh && child.castShadow);
   assert.ok(shadowCasters.length > buildRoomWalls().length, 'furniture must cast real shadows');
   assert.ok(lights.every(l=>l.light.shadow.mapSize.x === RENDER_QUALITY.pointShadowSize));

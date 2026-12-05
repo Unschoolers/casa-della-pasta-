@@ -93,3 +93,27 @@ export function createBottle(x: number,y: number,z: number,body: THREE.Material,
   part(group,new THREE.CylinderGeometry(.052,.052,.055,16),cap,0,.5725,0);
   return group;
 }
+
+/** Open vessel with dry pasta resting inside it, not a solid cone of metal. */
+export function createPastaBasket(x:number,y:number,z:number,body:THREE.Material,pasta:THREE.Material){
+  const group=root('pasta-basket',x,y,z);
+  const scale=y===0?1:.44;
+  const profile:readonly (readonly [number,number])[]=[
+    [0,0],[.32,0],[.36,.035],[.47,.61],[.49,.64],[.46,.66],[.43,.63],
+    [.32,.08],[0,.08],
+  ];
+  lathe(group,body,profile);
+  const strandGeometry=new THREE.CylinderGeometry(.012,.012,1,6);
+  for(let i=0;i<36;i++){
+    const angle=i*2.399963229728653,radial=.26*Math.sqrt((i+.5)/36);
+    const length=.95+.14*Math.sin(i*2.13);
+    const sx=Math.cos(angle),sz=Math.sin(angle);
+    const strand=part(group,strandGeometry,pasta,radial*sx,.09+length/2,radial*sz);
+    strand.scale.y=length;
+    // Tilt independently outward; the bundle does not converge at the top.
+    strand.rotation.z=-sx*(.025+.065*(i%5)/4);
+    strand.rotation.x=sz*(.025+.065*(i%5)/4);
+  }
+  group.scale.setScalar(scale);
+  return group;
+}

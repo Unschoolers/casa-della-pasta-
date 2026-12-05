@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { SIDE_TABLE_HEIGHT } from '../domain/furniture-placement.ts';
 import { diningAssembly, bedroomAssembly, kitchenAssembly, type SeatAxis } from '../domain/furniture-assemblies.ts';
-import { createDiningTable, createSideTable, createChair, createPlate, createGlass, createBottle, furnitureCollider } from './furniture-view.ts';
+import { createDiningTable, createSideTable, createChair, createPlate, createGlass, createBottle, createPastaBasket, furnitureCollider } from './furniture-view.ts';
 import { clamp } from '../math.ts';
 import type { Collider } from '../domain/collision-world.ts';
 import { buildRoomWalls, roomAt, WALL_HEIGHT, visualWallSections, wallFaceRoomIds, type WallSection } from '../domain/room-layout.ts';
@@ -144,7 +144,11 @@ function createEnvironment(){
  }
  function shelf(x:number,z:number,w=3){block(w,.14,.6,x,.07,z,mats.dark,true);block(w,2.3,.10,x,1.25,z+.25,mats.dark,false);for(const dx of [-w/2+.06,w/2-.06])block(.12,2.4,.60,x+dx,1.2,z,mats.dark,false);for(let y=.65;y<2.4;y+=.75)block(w-.12,.09,.56,x,y,z,mats.wood,false);}
  function machine(x:number,z:number,w=2.8){block(w,1.8,1.8,x,.9,z,mats.steel);block(w*.7,.12,.12,x,1.86,z-.95,mats.gold,false);}
- function pastaBasket(x:number,z:number,base=0){const b=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.65,12),mats.cream);b.position.set(x,base+.325,z);if(base===0)colliders.push({x,z,halfW:.55,halfD:.55});scene.add(b);for(let i=0;i<7;i++){const noodle=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.25,6),mats.gold);noodle.position.set(x+(i-3)*.09,base+.88,z);noodle.rotation.z=(i-3)*.09;scene.add(noodle);}}
+ function pastaBasket(x:number,z:number,base=0){
+  const vessel=createPastaBasket(x,base,z,mats.cream,mat(0xd8b16a,.82));
+  scene.add(vessel);
+  if(base===0)colliders.push({x,z,halfW:.55,halfD:.55});
+ }
 
  function add<T extends THREE.Object3D>(mesh:T,x:number,y:number,z:number,rz=0){mesh.position.set(x,y,z);mesh.rotation.y=rz;scene.add(mesh);return mesh;}
  function box(w:number,h:number,d:number,x:number,y:number,z:number,m:THREE.Material,rz=0,solid=false){const o=add(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m),x,y,z,rz);if(solid)colliders.push({x,z,halfW:w/2+.08,halfD:d/2+.08});return o;}

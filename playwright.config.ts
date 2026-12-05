@@ -4,6 +4,7 @@ export default defineConfig({
   timeout: 120000,
   workers: 1,
   use: {
+    channel: process.env.PLAYWRIGHT_USE_SYSTEM_CHROME === '1' ? 'chrome' : undefined,
     baseURL: 'http://127.0.0.1:4173',
     viewport: { width: 800, height: 450 },
     launchOptions: { args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] },

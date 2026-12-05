@@ -66,13 +66,14 @@ export function init() {
   for(const entry of lights)if(entry.flame)dynamicMeshes.add(entry.flame.mesh);
   const batching=batchStaticWorld(scene,staticRoots,dynamicMeshes);
   const torchShadow=createTorchShadowCache(flashlight);
-  renderer.domElement.addEventListener('webglcontextrestored',()=>{
+  function invalidateShadows(){
     torchShadow.invalidate();
     for(const entry of lights)entry.light.shadow.needsUpdate=true;
-  });
+  }
+  renderer.domElement.addEventListener('webglcontextrestored',invalidateShadows);
   const mission = createMissionView(scene);
   const dust = createDustField(scene);
-  const diagnostics = createRenderDiagnostics(renderer,lights,batching);
+  const diagnostics = createRenderDiagnostics(renderer,lights,batching,scene,camera,invalidateShadows);
   const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));

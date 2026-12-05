@@ -14,6 +14,25 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   const adapterInfo=isDebug?gl.getExtension('WEBGL_debug_renderer_info'):null;
   const gpu=isDebug?String(gl.getParameter(adapterInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)):'not requested';
   const recorder=new FrameHistory();
+  const browserStalls:{type:string;startMs:number;durationMs:number}[]=[];
+  const observedTypes=isDebug&&typeof PerformanceObserver!=='undefined'?
+    ['longtask','long-animation-frame'].filter(type=>PerformanceObserver.supportedEntryTypes.includes(type)):[];
+  if(observedTypes.length){
+    const observer=new PerformanceObserver(list=>{
+      for(const entry of list.getEntries()){
+        browserStalls.push({type:entry.entryType,startMs:entry.startTime,durationMs:entry.duration});
+        if(browserStalls.length>120)browserStalls.shift();
+      }
+    });
+    observer.observe({entryTypes:observedTypes});
+  }
+  const markers:{timeMs:number;frameId:number;roomId:number|null;position:number[];rotation:number[]}[]=[];
+  function markBug(){
+    const {x,y,z}=camera.position;
+    markers.push({timeMs:performance.now(),frameId,roomId:roomAt(x,z)?.id??null,position:[x,y,z],
+      rotation:[camera.rotation.x,camera.rotation.y,camera.rotation.z]});
+    if(markers.length>40)markers.shift();
+  }
   const gpuTimer=createGpuTimer(gl,isDebug);
   const lightCatalog=lights.map(({light},id)=>({id,position:light.position.toArray(),
     roomId:roomAt(light.position.x,light.position.z)?.id??null,
@@ -98,7 +117,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   }
   function capture(){
     const report={schema:2,build:document.getElementById('app-version')?.textContent??'unknown',
-      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors,frameTrace:recorder.export(),lightCatalog,gpuTimer:gpuTimer.stats()};
+      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors,frameTrace:recorder.export(),lightCatalog,gpuTimer:gpuTimer.stats(),browserStalls,observedTypes,markers};
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='casa-render-diagnostics-'+Date.now()+'.json';
     document.body.appendChild(link);link.click();link.remove();
@@ -129,8 +148,9 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       shadows.checked=true;
     });
     const save=document.createElement('button');save.textContent='Export JSON (F8)';save.addEventListener('click',capture);
+    const mark=document.createElement('button');mark.textContent='Signaler un bug (F9)';mark.addEventListener('click',()=>{markBug();mark.textContent='Bug signalé ('+markers.length+') · F9';});
     Object.assign(readout.style,{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'11px'});
-    panel.append(summary,label,shadowLabel,reset,save,readout);document.body.appendChild(panel);
+    panel.append(summary,label,shadowLabel,reset,mark,save,readout);document.body.appendChild(panel);
     function positionPanel(){
       const bottom=Math.max(...['ui','zone-indicator'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom??0));
       if(panel)panel.style.top=Math.ceil(bottom+8)+'px';
@@ -139,8 +159,9 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     const hudObserver=new ResizeObserver(positionPanel);
     for(const id of ['ui','zone-indicator']){const element=document.getElementById(id);if(element)hudObserver.observe(element);}
     window.addEventListener('keydown',event=>{
-      if(event.code!=='F8'||event.repeat)return;
-      event.preventDefault();capture();
+      if(event.repeat)return;
+      if(event.code==='F9'){event.preventDefault();mark.click();}
+      else if(event.code==='F8'){event.preventDefault();capture();}
     });
   }
   renderer.debug.checkShaderErrors=true;

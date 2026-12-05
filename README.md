@@ -19,5 +19,7 @@ Les niveaux lumineux ont été recalibrés pour les nouvelles unités Three.js; 
 
 Les commandes clavier utilisent les événements DOM synchrones, indépendants du rendu Phaser, pour ne pas perdre les pressions rapides. Les commandes tactiles partagent les mêmes actions de jeu.
 
+Le numéro de version affiché sur l'écran d'accueil provient de `package.json`, injecté par Vite au démarrage du serveur de développement et lors du build.
+
 ## Déploiement
 GitHub Actions valide les PR et publie uniquement le build validé de main sur GitHub Pages. La source Pages doit être GitHub Actions.

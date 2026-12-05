@@ -13,7 +13,11 @@ export const PLAYER_RADIUS = .45;
 export const WORLD_LIMIT = 57;
 
 export class CollisionWorld {
-  constructor(private readonly colliders: readonly Collider[]) {}
+  private readonly colliders: readonly Collider[];
+
+  constructor(colliders: readonly Collider[]) {
+    this.colliders = colliders;
+  }
 
   canMove(x: number, z: number, radius = PLAYER_RADIUS): boolean {
     if (Math.abs(x) > WORLD_LIMIT || Math.abs(z) > WORLD_LIMIT) return false;

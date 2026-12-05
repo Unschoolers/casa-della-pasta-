@@ -54,3 +54,22 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
     },
   };
 }
+
+/** Static world casters only: do not redraw the torch shadow if its pose
+ * has not changed. No shadow resolution changes or frame throttling. */
+export function createTorchShadowCache(light:THREE.SpotLight) {
+  light.shadow.autoUpdate=false;
+  const previousLight=new THREE.Matrix4(),previousTarget=new THREE.Matrix4();
+  let valid=false;
+  return {
+    update(){
+      if(light.intensity<=0)return;
+      light.updateWorldMatrix(true,false);light.target.updateWorldMatrix(true,false);
+      if(!valid||!previousLight.equals(light.matrixWorld)||!previousTarget.equals(light.target.matrixWorld)){
+        light.shadow.needsUpdate=true;
+        previousLight.copy(light.matrixWorld);previousTarget.copy(light.target.matrixWorld);valid=true;
+      }
+    },
+    invalidate(){valid=false;light.shadow.needsUpdate=true;},
+  };
+}

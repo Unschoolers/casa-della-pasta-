@@ -73,6 +73,10 @@ test('production build boots both renderers and accepts gameplay input', async (
   const report=JSON.parse(readFileSync(file,'utf8'));
   expect(report.build).toBe(expectedVersion);
   expect(report.history.length).toBeGreaterThan(0);
+  expect(report.state.warmup.textures).toBeGreaterThan(0);
+  expect(report.state.warmup.variants).toBeGreaterThan(0);
+  expect(report.state.warmup.initialViews).toBeGreaterThan(0);
+  expect(report.state.warmup.elapsedMs).toBeGreaterThan(0);
   expect(report.state.camera.position).toHaveLength(3);
   expect(errors).toEqual([]);
 });

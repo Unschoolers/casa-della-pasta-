@@ -74,7 +74,7 @@ export function init() {
   renderer.domElement.addEventListener('webglcontextrestored',invalidateShadows);
   const mission = createMissionView(scene);
   const dust = createDustField(scene);
-  const diagnostics = createRenderDiagnostics(renderer,lights,batching,scene,camera,invalidateShadows);
+  const diagnostics = createRenderDiagnostics(renderer,lights,batching,scene,camera,invalidateShadows,flashlight);
   const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
@@ -112,9 +112,13 @@ export function init() {
     });
   }
   function render() {
+    diagnostics.stage('dust');
     dust.update(session.elapsed,camera,flashlight,renderer.getPixelRatio());
+    diagnostics.stage('torchShadowPreparation');
     torchShadow.update();
-    renderer.render(scene, camera);
+    diagnostics.beforeRender();
+    try { renderer.render(scene, camera); }
+    finally { diagnostics.afterRender(); }
     diagnostics.update(performance.now());
   }
   function resize() {
@@ -192,7 +196,9 @@ export function init() {
   }
   function updateLighting(delta: number) {
     const p = camera.position;
+    diagnostics.stage('portalVisibility');
     lightVisibility.update();
+    diagnostics.stage('lightSelectionAndFaults');
     let loudest = { volume: 0, pan: 0 };
     for (const l of lights) {
       l.light.visible = lightVisibility.contributes(l.light);
@@ -205,16 +211,25 @@ export function init() {
         if (sound.volume > loudest.volume) loudest = sound;
       }
     }
+    diagnostics.setVisibilityStats(lightVisibility.stats);
+    diagnostics.stage('practicalLightsAndAudio');
     environment.updatePracticals(session.elapsed);
     if (loudest.volume > .01) director.play('electric', loudest.volume, loudest.pan);
   }
   function tick(delta: number): HudState | null {
     if (!session.isPlaying) return null;
-    session.advanceTime(delta); updateMovement(delta); updateEnemy(delta);
+    diagnostics.beginFrame();
+    diagnostics.stage('movement');
+    session.advanceTime(delta); updateMovement(delta);
+    diagnostics.stage('enemy');
+    updateEnemy(delta);
     if (!session.isPlaying) return null;
+    diagnostics.stage('interaction');
     updateInteraction(); updateLighting(delta);
+    diagnostics.stage('hudPreparation');
     const target = nextPage(session) ?? EXIT;
     const direction = Math.atan2(-(target.x-camera.position.x),-(target.z-camera.position.z))-input.yaw;
+    diagnostics.stage('phaserHudAndAudio');
     return { elapsed:session.elapsed,threat:session.threat,stamina:session.stamina,battery:session.battery,nearby:!!nearby,direction };
   }
   window.addEventListener('resize',resize);

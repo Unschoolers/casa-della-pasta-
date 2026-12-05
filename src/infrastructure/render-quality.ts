@@ -26,12 +26,17 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
   const visibleRegions=new Map<number,Point[][]>();
   let lastX=Infinity,lastZ=Infinity;
   const position=new THREE.Vector3();
+  const counters={portalRebuilt:false,portalPolygons:0,visiblePolygons:0,lightTests:0,cacheMisses:0,intersectionClips:0};
   return {
+    stats(){return {...counters};},
     update() {
+      counters.portalRebuilt=false;counters.visiblePolygons=0;counters.lightTests=0;counters.cacheMisses=0;counters.intersectionClips=0;
       camera.updateMatrixWorld(true);
       camera.getWorldPosition(position);
       if(position.x!==lastX||position.z!==lastZ){
         portalRegions=portalVisibleRegions(position);
+        counters.portalRebuilt=true;counters.portalPolygons=0;
+        for(const regions of portalRegions.values())counters.portalPolygons+=regions.length;
         lastX=position.x;lastZ=position.z;
       }
       frustum.setFromProjectionMatrix(projectionView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -49,10 +54,11 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
           }
           if(polygon.length)clipped.push(polygon);
         }
-        if(clipped.length)visibleRegions.set(id,clipped);
+        if(clipped.length){visibleRegions.set(id,clipped);counters.visiblePolygons+=clipped.length;}
       }
     },
     contributes(light: THREE.PointLight): boolean {
+      counters.lightTests++;
       // Zero distance means infinite range in Three.js. Never cull those lights.
       if (light.distance === 0) return true;
       light.getWorldPosition(influence.center);
@@ -64,6 +70,7 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
       const {x,z}=influence.center;
       let cached=roomReach.get(light);
       if(!cached||cached.x!==x||cached.z!==z||cached.distance!==light.distance){
+        counters.cacheMisses++;
         const reachable=portalVisibleRegions({x,z});
         cached={x,z,distance:light.distance,regions:new Map([...reachable].filter(([id])=>lightCanReachRoom({x,z},light.distance,id)))};
         roomReach.set(light,cached);
@@ -79,6 +86,7 @@ export function createLightVisibility(camera: THREE.PerspectiveCamera) {
             let shared=region;
             for(let i=0;i<lit.length;i++){
               const a=lit[i],b=lit[(i+1)%lit.length],dx=b.x-a.x,dz=b.z-a.z;
+              counters.intersectionClips++;
               shared=clipRegion(shared,-dz,dx,dz*a.x-dx*a.z);
               if(!shared.length)break;
             }

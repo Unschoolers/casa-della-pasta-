@@ -9,7 +9,7 @@ test('production build boots both renderers and accepts gameplay input', async (
       errors.push(message.text());
     }
   });
-  await page.goto('/');
+  await page.goto('/?renderDebug=1');
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
   const expectedVersion = process.env.GITHUB_ACTIONS === 'true'
     ? `v${version} · build ${process.env.GITHUB_RUN_NUMBER}.${process.env.GITHUB_RUN_ATTEMPT} · ${process.env.GITHUB_SHA?.slice(0, 7)}`
@@ -51,5 +51,6 @@ test('production build boots both renderers and accepts gameplay input', async (
     await page.mouse.up();
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   }
+  await expect(page.locator('#render-diagnostics')).toContainText('maxTextures');
   expect(errors).toEqual([]);
 });

@@ -17,6 +17,7 @@ export class FrameHistory {
   private size=0;
   private readonly worst:FrameTrace[]=[];
   private readonly transitions:FrameTrace[]=[];
+  private readonly roomTransitions:FrameTrace[]=[];
   private previous:FrameTrace|undefined;
   constructor(private readonly capacity=3600,private readonly eventCapacity=120){
     if(!Number.isInteger(capacity)||capacity<1||!Number.isInteger(eventCapacity)||eventCapacity<1)throw new Error('Invalid trace capacity');
@@ -30,6 +31,10 @@ export class FrameHistory {
     this.previous=frame;
     this.ring[this.cursor]=frame;this.cursor=(this.cursor+1)%this.capacity;
     this.size=Math.min(this.capacity,this.size+1);
+    if(frame.roomChanged){
+      this.roomTransitions.push(frame);
+      if(this.roomTransitions.length>this.eventCapacity)this.roomTransitions.shift();
+    }
     if(frame.roomChanged||frame.lightsChanged||frame.programsAfter!==frame.programsBefore||frame.completedShadows.length){
       this.transitions.push(frame);
       if(this.transitions.length>this.eventCapacity)this.transitions.shift();
@@ -43,6 +48,6 @@ export class FrameHistory {
   }
   export(){
     const recent=Array.from({length:this.size},(_,i)=>this.ring[(this.cursor-this.size+i+this.capacity)%this.capacity]);
-    return {recent,worst:[...this.worst],transitions:[...this.transitions]};
+    return {recent,worst:[...this.worst],transitions:[...this.transitions],roomTransitions:[...this.roomTransitions]};
   }
 }

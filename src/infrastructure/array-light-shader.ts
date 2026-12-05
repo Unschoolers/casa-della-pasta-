@@ -82,7 +82,7 @@ float casaPointShadow(vec3 offset, vec4 shadow, vec4 filterData) {
 
 const directLighting = `
 // World-space point data keeps the shader independent of camera/room light counts.
-vec3 casaWorldPosition = (vec4(geometryPosition,1.0)-viewMatrix[3])*viewMatrix;
+vec3 casaWorldPosition = ((vec4(geometryPosition,1.0)-viewMatrix[3])*viewMatrix).xyz;
 for (int casaIndex=0;casaIndex<casaLightCount;casaIndex++) {
   vec4 positionRange = texelFetch(casaLightData,ivec2(0,casaIndex),0);
   vec4 colorDecay = texelFetch(casaLightData,ivec2(1,casaIndex),0);

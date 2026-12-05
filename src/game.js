@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { clamp } from './math.ts';
 import { soundData } from './audio.ts';
 import { bindKeyboard } from './keyboard.ts';
+import { CollisionWorld } from './domain/collision-world.ts';
+import { NavigationGrid } from './domain/navigation-grid.ts';
+import { zoneAt } from './domain/zones.ts';
 "use strict";
 let scene,camera,renderer,flashlight,wallpaperTexture;
 let flashlightOn=true,gameStarted=false;
@@ -13,7 +16,8 @@ let joystickActive=false,joystickPointer=null,joyX=0,joyY=0,runHeld=false;
 const runBtn=document.getElementById("run-btn");
 let lookPointer=null,previousX=0,previousY=0,yaw=0,pitch=0;
 const keys={},colliders=[];
-const PLAYER_HEIGHT=1.7,PLAYER_RADIUS=.45;
+const PLAYER_HEIGHT=1.7;
+const collisionWorld = new CollisionWorld(colliders);
 const lights=[], pages=[], wallMeshes=[];
 let director, enemy, navigation, exitDoor, nearby=null, runPointer=null, lastZone='';
 const state={mode:'loading',collected:0,stamina:100,battery:100,exhausted:false,elapsed:0,threat:0,step:0,moving:false,running:false};
@@ -33,7 +37,7 @@ export function init(){
  flashlight=new THREE.SpotLight(0xffe4bd,72,27,Math.PI/6,.65,2);
  flashlight.position.set(0,0,0);flashlight.target.position.set(0,0,-10);camera.add(flashlight);camera.add(flashlight.target);scene.add(camera);
  wallpaperTexture=createWallpaperTexture();
- createEnvironment();createMission();buildNavigation();addContactShadows();setupControls();addEventListener("resize",resize);
+ createEnvironment();createMission();navigation = new NavigationGrid((x,z,radius) => collisionWorld.canMove(x,z,radius));addContactShadows();setupControls();addEventListener("resize",resize);
  new Phaser.Game({type:Phaser.WEBGL,parent:'phaser-hud',transparent:true,width:innerWidth,height:innerHeight,scale:{mode:Phaser.Scale.RESIZE},input:{keyboard:false,mouse:false,touch:false},audio:{disableWebAudio:false},scene:HorrorDirector,render:{antialias:true},fps:{target:60}});
 }
 
@@ -260,15 +264,6 @@ function createEnvironment(){
  box(.55,.04,.4,0,1.09,4,linen);bottle(-.55,1.07,4,0x52634a);
 }
 
-function canMove(x,z,radius=PLAYER_RADIUS){
- if(x<-57||x>57||z<-57||z>57)return false;
- for(const c of colliders){
-  const cx=Math.max(c.x-c.halfW,Math.min(x,c.x+c.halfW)),cz=Math.max(c.z-c.halfD,Math.min(z,c.z+c.halfD));
-  const dx=x-cx,dz=z-cz;if(dx*dx+dz*dz<radius*radius)return false;
- }
- return true;
-}
-
 function setupControls(){
  joystick.addEventListener("pointerdown",e=>{if(!gameStarted||joystickPointer!==null)return;e.preventDefault();joystickPointer=e.pointerId;joystickActive=true;joystick.setPointerCapture(e.pointerId);updateJoystick(e);});
  joystick.addEventListener("pointermove",e=>{if(joystickActive&&e.pointerId===joystickPointer)updateJoystick(e);});
@@ -319,7 +314,6 @@ function updateJoystick(e){
 
 function clearInput(){for(const k of Object.keys(keys))keys[k]=false;joyX=joyY=0;joystickActive=false;joystickPointer=lookPointer=runPointer=null;runHeld=false;runBtn.classList.remove('active');stick.style.transform='translate(-50%,-50%)';}
 function toggleTorch(){if(!gameStarted)return;flashlightOn=!flashlightOn;torchBtn.classList.toggle('off',!flashlightOn);director.play('click',.25);}
-function moveBody(position,dx,dz,radius=PLAYER_RADIUS){const n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.16));for(let i=0;i<n;i++){if(canMove(position.x+dx/n,position.z,radius))position.x+=dx/n;if(canMove(position.x,position.z+dz/n,radius))position.z+=dz/n;}}
 function updateMovement(delta){
  let forward=-joyY,sideways=joyX;
  if(keys.KeyW||keys.KeyZ||keys.ArrowUp)forward=1;if(keys.KeyS||keys.ArrowDown)forward=-1;
@@ -327,7 +321,7 @@ function updateMovement(delta){
  const len=Math.hypot(forward,sideways);if(len>1){forward/=len;sideways/=len;}
  const wantsRun=runHeld||keys.ShiftLeft||keys.ShiftRight;state.running=!!(wantsRun&&len>.1&&!state.exhausted&&state.stamina>0);
  const speed=(state.running?6.7:3.8)*delta, x=camera.position.x,z=camera.position.z;
- moveBody(camera.position,(-Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,(-Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed);
+ collisionWorld.moveBody(camera.position,(-Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed,(-Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed);
  const moved=Math.hypot(camera.position.x-x,camera.position.z-z);state.moving=moved>.001;
  state.stamina=clamp(state.stamina+(state.running&&state.moving?-22:14)*delta,0,100);if(state.stamina<=0)state.exhausted=true;if(state.stamina>=30)state.exhausted=false;
  if(state.moving){state.step+=moved;if(state.step>(state.running?1.55:1.3)){director.play('step',state.running?.42:.18);state.step=0;}}
@@ -337,12 +331,7 @@ function updateMovement(delta){
 }
 
 function updateZone(){
- const x=camera.position.x,z=camera.position.z;let name;
- if(z<-30){if(x<-18)name='Trattoria & Restaurant';else if(x<12)name='Cuisine Professionnelle';else name='Salle à Manger & Bar';}
- else if(z<-12){if(x<-18)name='Salon Familial';else if(x<12)name='Cuisine & Réserves';else name='Salle Privée';}
- else if(z<8){if(x<-18)name='Salon & Détente';else if(x<12)name='Grand Hall';else name='Salle à Manger';}
- else if(z<28){if(x<-18)name='Cellier & Chambre Froide';else if(x<12)name='Couloir des Chambres';else name='Buanderie & Réserves';}
- else{if(x<-18)name='Garde-Manger & Chambres';else if(x<12)name='Bureau & Archives';else name='Laboratorio di Pasta';}
+ const name = zoneAt(camera.position.x, camera.position.z);
  if(name!==lastZone){lastZone=name;zoneIndicator.textContent=name;}
 }
 
@@ -388,33 +377,20 @@ function createEnemy(){
  for(const x of [-.43,.43]){const pivot=new THREE.Group();pivot.position.set(x,1.76,0);body.add(pivot);add(new THREE.CylinderGeometry(.11,.085,.67,8),cloth,0,-.33,0,pivot);add(new THREE.SphereGeometry(.11,10,8),skin,0,-.73,0,pivot);arms.push(pivot);}
  root.visible=false;return {root,body,legs,arms,path:[],repath:0,mode:'patrol',patrol:0,phase:0,lastSeen:null,alert:0};
 }
-function buildNavigation(){
- const min=-57,size=115,count=size*size,free=new Uint8Array(count),idx=(x,z)=>(z-min)*size+(x-min);
- for(let z=min;z<=-min;z++)for(let x=min;x<=-min;x++)free[idx(x,z)]=canMove(x,z,.46)?1:0;
- navigation={min,size,count,free,idx};
-}
-function nearestCell(x,z){const {min,size,free,idx}=navigation;let best=-1,dist=Infinity;for(let dz=-3;dz<=3;dz++)for(let dx=-3;dx<=3;dx++){const a=Math.round(x)+dx,b=Math.round(z)+dz;if(a<min||b<min||a>=min+size||b>=min+size)continue;const i=idx(a,b),d=(a-x)**2+(b-z)**2;if(free[i]&&d<dist){best=i;dist=d;}}return best;}
-function findPath(from,to){
- const {size,min,count,free}=navigation,a=nearestCell(from.x,from.z),b=nearestCell(to.x,to.z);if(a<0||b<0)return [];
- const prev=new Int32Array(count);prev.fill(-1);const q=new Int32Array(count);let head=0,tail=0;q[tail++]=a;prev[a]=a;
- while(head<tail){const i=q[head++];if(i===b)break;const col=i%size;for(const n of [col>0?i-1:-1,col<size-1?i+1:-1,i-size,i+size]){if(n<0||n>=count||!free[n]||prev[n]!==-1)continue;prev[n]=i;q[tail++]=n;}}
- if(prev[b]===-1)return [];const out=[];for(let i=b;i!==a;i=prev[i])out.push({x:i%size+min,z:Math.floor(i/size)+min});return out.reverse();
-}
-function clearLine(a,b,wallsOnly=false){const d=Math.hypot(b.x-a.x,b.z-a.z),n=Math.ceil(d/.24);for(let j=1;j<n;j++){const t=j/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;for(const c of colliders){if(wallsOnly&&!c.wall)continue;if(x>c.x-c.halfW&&x<c.x+c.halfW&&z>c.z-c.halfD&&z<c.z+c.halfD)return false;}}return true;}
 function updateEnemy(dt){
  const e=enemy,p=camera.position,ep=e.root.position;if(state.elapsed<13){state.threat=0;return;}e.root.visible=true;
- const dist=Math.hypot(ep.x-p.x,ep.z-p.z),seen=dist<(flashlightOn?15:8)&&clearLine(ep,p,true),heard=state.moving&&dist<(state.running?23:5);
+ const dist=Math.hypot(ep.x-p.x,ep.z-p.z),seen=dist<(flashlightOn?15:8)&&collisionWorld.clearLine(ep,p,true),heard=state.moving&&dist<(state.running?23:5);
  if(seen||heard){e.lastSeen={x:p.x,z:p.z};e.alert=seen?6:4;}
  else e.alert=Math.max(0,e.alert-dt);
  const patrol=[{x:24,z:13},{x:9,z:20},{x:-20,z:12},{x:-30,z:-20},{x:5,z:-22},{x:30,z:-5}];
  if(e.alert>0&&e.lastSeen){e.mode='chase';}else{e.mode='patrol';e.lastSeen=null;}
  let target=e.lastSeen||patrol[e.patrol%patrol.length];if(e.mode==='patrol'&&Math.hypot(target.x-ep.x,target.z-ep.z)<2){e.patrol++;target=patrol[e.patrol%patrol.length];}
- e.repath-=dt;if(e.repath<=0){e.path=findPath(ep,target);e.repath=e.mode==='chase'?.42:1.15;}
+ e.repath-=dt;if(e.repath<=0){e.path=navigation.findPath(ep,target);e.repath=e.mode==='chase'?.42:1.15;}
  let next=e.path[0];while(next&&Math.hypot(next.x-ep.x,next.z-ep.z)<.24){e.path.shift();next=e.path[0];}
- if(clearLine(ep,target)&&Math.hypot(ep.x-target.x,ep.z-target.z)<9)next=target;
- if(next){const dx=next.x-ep.x,dz=next.z-ep.z,d=Math.hypot(dx,dz);if(d>.07){const speed=e.mode==='chase'?3.05+state.collected*.32:1.65,step=Math.min(d,speed*dt);moveBody(ep,dx/d*step,dz/d*step,.43);e.root.rotation.y=Math.atan2(dx,dz);e.phase+=dt*speed*2.7;for(let i=0;i<2;i++){e.legs[i].rotation.x=Math.sin(e.phase+i*Math.PI)*.46;e.arms[i].rotation.x=-Math.sin(e.phase+i*Math.PI)*.33;}e.body.position.y=Math.abs(Math.sin(e.phase))*.025;}}
+ if(collisionWorld.clearLine(ep,target)&&Math.hypot(ep.x-target.x,ep.z-target.z)<9)next=target;
+ if(next){const dx=next.x-ep.x,dz=next.z-ep.z,d=Math.hypot(dx,dz);if(d>.07){const speed=e.mode==='chase'?3.05+state.collected*.32:1.65,step=Math.min(d,speed*dt);collisionWorld.moveBody(ep,dx/d*step,dz/d*step,.43);e.root.rotation.y=Math.atan2(dx,dz);e.phase+=dt*speed*2.7;for(let i=0;i<2;i++){e.legs[i].rotation.x=Math.sin(e.phase+i*Math.PI)*.46;e.arms[i].rotation.x=-Math.sin(e.phase+i*Math.PI)*.33;}e.body.position.y=Math.abs(Math.sin(e.phase))*.025;}}
  state.threat=clamp((20-dist)/19,0,1)*(e.mode==='chase'?1:.45);
- if(dist<1.15&&clearLine(ep,p,true))finish(false);
+ if(dist<1.15&&collisionWorld.clearLine(ep,p,true))finish(false);
 }
 function updateLighting(){
  const p=camera.position;const sorted=lights.map(l=>({l,d:(l.light.position.x-p.x)**2+(l.light.position.z-p.z)**2})).sort((a,b)=>a.d-b.d);const active=new Set(sorted.slice(0,5).map(o=>o.l));
@@ -422,7 +398,7 @@ function updateLighting(){
 }
 function updateInteraction(){
  const p=camera.position;nearby=null;let best=2.65;
- for(const item of [...pages.filter(p=>!p.taken),{x:11.43,z:4,exit:true}]){const d=Math.hypot(item.x-p.x,item.z-p.z);if(d<best&&clearLine(p,item,true)){best=d;nearby=item;}}
+ for(const item of [...pages.filter(p=>!p.taken),{x:11.43,z:4,exit:true}]){const d=Math.hypot(item.x-p.x,item.z-p.z);if(d<best&&collisionWorld.clearLine(p,item,true)){best=d;nearby=item;}}
  interactBtn.classList.toggle('ready',!!nearby);interactBtn.textContent=nearby?.exit?'SORTIE':'FOUILLER';
 }
 function interact(){if(!gameStarted||!nearby)return;if(nearby.exit){if(state.collected===pages.length)finish(true);else director.message('La serrure résiste. Il manque des pages.');return;}

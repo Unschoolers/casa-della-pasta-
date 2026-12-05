@@ -80,7 +80,7 @@ export function decorFootprints(item: DecorItem): Collider[] {
     case 'officeDesk': return [box(1.35,.9)];
     case 'archiveTable': return [box(3,1.5)];
     case 'reception': return [box(2.5,.75)];
-    case 'dryingRack': return [box(.12,3.1)];
+    case 'dryingRack': return [box(.15,3.12)];
     case 'pastaStation': return [box(1.55,1.5)];
     case 'pastaBarrel': return [box(.96,.96)];
     case 'coldShelf': return [box(5,.72)];

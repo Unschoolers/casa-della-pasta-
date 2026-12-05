@@ -3,6 +3,12 @@ import { readFileSync } from 'node:fs';
 test('production build boots both renderers and accepts gameplay input', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  // Shader compilation and exhausted WebGL resources can fail without throwing JS exceptions.
+  page.on('console', message => {
+    if (message.type() === 'error' && /three\.js|webgl|shader|gl_invalid|gl_out_of_memory/i.test(message.text())) {
+      errors.push(message.text());
+    }
+  });
   await page.goto('/');
   const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
   const expectedVersion = process.env.GITHUB_ACTIONS === 'true'

@@ -8,7 +8,8 @@ import { Enemy } from './domain/enemy.ts';
 import { PAGES, EXIT, nearestInteraction, interactWith, nextPage, type Interaction } from './domain/mission.ts';
 import { GameSession } from './domain/game-session.ts';
 import { createEnvironmentView, type WorldLight } from './infrastructure/environment-view.ts';
-import { RENDER_QUALITY, nativePixelRatio, createLightVisibility } from './infrastructure/render-quality.ts';
+import { RENDER_QUALITY, nativePixelRatio, createLightVisibility, createTorchShadowCache } from './infrastructure/render-quality.ts';
+import { batchStaticWorld } from './infrastructure/static-world-batching.ts';
 import { createRenderDiagnostics } from './infrastructure/render-diagnostics.ts';
 import { createDustField } from './infrastructure/dust-field.ts';
 import { createMissionView } from './infrastructure/mission-view.ts';
@@ -57,14 +58,24 @@ export function init() {
   camera.add(flashlight, flashlight.target);
   scene.add(camera);
   const colliders: Collider[] = [], lights: WorldLight[] = [];
+  const existingRoots=new Set(scene.children);
   const environment = createEnvironmentView(scene, renderer, colliders, lights);
+  environment.addContactShadows();
+  const staticRoots=scene.children.filter(root=>!existingRoots.has(root));
+  const dynamicMeshes=new Set<THREE.Object3D>();
+  for(const entry of lights)if(entry.flame)dynamicMeshes.add(entry.flame.mesh);
+  const batching=batchStaticWorld(scene,staticRoots,dynamicMeshes);
+  const torchShadow=createTorchShadowCache(flashlight);
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{
+    torchShadow.invalidate();
+    for(const entry of lights)entry.light.shadow.needsUpdate=true;
+  });
   const mission = createMissionView(scene);
   const dust = createDustField(scene);
-  const diagnostics = createRenderDiagnostics(renderer,lights);
+  const diagnostics = createRenderDiagnostics(renderer,lights,batching);
   const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
-  environment.addContactShadows();
   const session = new GameSession(PAGES.length), enemy = new Enemy();
   const world = {
     clearLine: collision.clearLine.bind(collision),
@@ -88,6 +99,7 @@ export function init() {
   }
   function render() {
     dust.update(session.elapsed,camera,flashlight,renderer.getPixelRatio());
+    torchShadow.update();
     renderer.render(scene, camera);
     diagnostics.update(performance.now());
   }

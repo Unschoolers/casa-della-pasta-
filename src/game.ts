@@ -17,6 +17,12 @@ function element(id: string): HTMLElement {
   return value;
 }
 
+function button(id: string): HTMLButtonElement {
+  const value = element(id);
+  if (!(value instanceof HTMLButtonElement)) throw new Error('Expected button: ' + id);
+  return value;
+}
+
 export function init() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x020204);
@@ -51,8 +57,7 @@ export function init() {
     findPath: navigation.findPath.bind(navigation),
   };
   const zone = element('zone-indicator'), torch = element('flashlight-btn'), interactButton = element('interact-btn');
-  const startButton = element('start-btn');
-  if (!(startButton instanceof HTMLButtonElement)) throw new Error('Start button is not a button');
+  const startButton = button('start-btn');
   const screen = element('start-screen'), objective = element('objective');
   let nearby: Interaction | null = null, lastZone = '';
   const director = new HorrorDirector({ ready, tick, render });

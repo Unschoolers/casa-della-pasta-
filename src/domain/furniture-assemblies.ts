@@ -15,6 +15,7 @@ export interface DiningAssembly {
 
 // Two opposite settings, with glass to the seated guest's right.
 export function diningAssembly(center: Point, width: number, depth: number, axis: SeatAxis): DiningAssembly {
+  if (![width,depth].every(value=>Number.isFinite(value)&&value>0)) throw new Error('Invalid tabletop dimensions');
   const surface = { ...center, width, depth, y: DINING_TABLE_HEIGHT };
   const half = (axis === 'x' ? width : depth) / 2;
   const seats = [-1, 1].map(side => {
@@ -61,12 +62,18 @@ export function kitchenAssembly(center: Point, width: number, depth: number, hei
   const bottles = prep ? [point(-.43,.29),point(-.32,-.35),point(.34,.30)]
     : [point(-.41,.28),point(0,.28),point(.41,.28)];
   const board = prep ? point(-.125,0) : undefined;
-  for (const item of pots) {
-    if (!fitsOnSurface(surface,item,.3) || item.x+.6>center.x+width/2) throw new Error('Pot exceeds counter');
+  // Conservative rectangular footprints include the pot handles and board.
+  const footprints = [
+    ...pots.map(p=>({minX:p.x-.3,maxX:p.x+.6,minZ:p.z-.3,maxZ:p.z+.3})),
+    ...bottles.map(p=>({minX:p.x-TABLEWARE_RADII.bottle,maxX:p.x+TABLEWARE_RADII.bottle,
+      minZ:p.z-TABLEWARE_RADII.bottle,maxZ:p.z+TABLEWARE_RADII.bottle})),
+    ...(board?[{minX:board.x-.85,maxX:board.x+.85,minZ:board.z-.675,maxZ:board.z+.675}]:[]),
+  ];
+  for (const [i,item] of footprints.entries()) {
+    if (item.minX<center.x-width/2 || item.maxX>center.x+width/2
+      || item.minZ<center.z-depth/2 || item.maxZ>center.z+depth/2) throw new Error('Kitchen item exceeds counter');
+    if (footprints.slice(0,i).some(other=>item.minX<other.maxX && item.maxX>other.minX
+      && item.minZ<other.maxZ && item.maxZ>other.minZ)) throw new Error('Kitchen items overlap');
   }
-  for (const item of bottles) {
-    if (!fitsOnSurface(surface,item,TABLEWARE_RADII.bottle)) throw new Error('Bottle exceeds counter');
-  }
-  if (board && (Math.abs(board.x-center.x)+.85>width/2 || Math.abs(board.z-center.z)+.675>depth/2)) throw new Error('Prep board exceeds counter');
   return {surface,pots,bottles,board};
 }

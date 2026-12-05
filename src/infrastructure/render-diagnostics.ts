@@ -39,7 +39,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   }
   function capture(){
     const report={schema:1,build:document.getElementById('app-version')?.textContent??'unknown',
-      browser:navigator.userAgent,capturedAt:new Date().toISOString(),state:snapshot(),history,errors};
+      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors};
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='casa-render-diagnostics-'+Date.now()+'.json';
     document.body.appendChild(link);link.click();link.remove();

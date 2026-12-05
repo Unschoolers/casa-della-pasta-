@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { WarmupStats } from './render-warmup.ts';
 import { createSurfaceIsolation, isDebugEnabled, type SurfaceDebugMode } from './surface-isolation.ts';
 
 export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:readonly {light:THREE.PointLight}[],
@@ -9,6 +10,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   const gl=renderer.getContext(),maxTextures=renderer.capabilities.maxTextures;
   const adapterInfo=isDebug?gl.getExtension('WEBGL_debug_renderer_info'):null;
   const gpu=isDebug?String(gl.getParameter(adapterInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)):'not requested';
+  let warmup:WarmupStats|null=null;
   let status='OK',lastUpdate=-Infinity,lastFrame=0,frames=0,frameTotal=0,frameMax=0;
   let fps=0,frameMs=0,worstFrameMs=0;
   const panel=isDebug?document.createElement('details'):null;
@@ -16,7 +18,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   function snapshot(){
     const active=lights.filter(entry=>entry.light.visible);
     const {render,memory,programs}=renderer.info;
-    return {timeMs:Math.round(performance.now()),gpu,fps,frameMs,worstFrameMs,
+    return {timeMs:Math.round(performance.now()),gpu,fps,frameMs,worstFrameMs,warmup,
       resolution:renderer.domElement.width+'x'+renderer.domElement.height,
       staticDrawsBefore:batching.sourceDraws,staticDrawsAfter:batching.batches,
       camera:{position:camera.position.toArray(),rotation:camera.rotation.toArray()},
@@ -47,10 +49,10 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   }
   if(panel&&readout&&isolation){
     panel.id='render-diagnostics';
-    Object.assign(panel.style,{position:'fixed',top:'52px',right:'10px',zIndex:'99',
+    Object.assign(panel.style,{position:'fixed',right:'10px',zIndex:'99',
       background:'#100c0bf0',color:'#f1dfc5',padding:'8px',border:'1px solid #9b7253',
-      fontSize:'12px',width:'min(310px, 90vw)',maxHeight:'75vh',overflow:'auto'});
-    const summary=document.createElement('summary');summary.textContent='DEBUG · F8 capture';
+      fontSize:'12px',maxWidth:'min(310px, 90vw)',maxHeight:'60vh',overflow:'auto'});
+    const summary=document.createElement('summary');summary.textContent='DEBUG';
     const label=document.createElement('label');label.textContent='Surface: ';
     const select=document.createElement('select');select.setAttribute('aria-label','Surface debug mode');
     const options:readonly [SurfaceDebugMode,string][]=[['normal','Normal'],['no-normal-maps','No normal maps'],['unlit','Unlit textured surfaces']];
@@ -72,6 +74,13 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     const save=document.createElement('button');save.textContent='Export JSON (F8)';save.addEventListener('click',capture);
     Object.assign(readout.style,{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'11px'});
     panel.append(summary,label,shadowLabel,reset,save,readout);document.body.appendChild(panel);
+    function positionPanel(){
+      const bottom=Math.max(...['ui','zone-indicator'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom??0));
+      if(panel)panel.style.top=Math.ceil(bottom+8)+'px';
+    }
+    positionPanel();window.addEventListener('resize',positionPanel);
+    const hudObserver=new ResizeObserver(positionPanel);
+    for(const id of ['ui','zone-indicator']){const element=document.getElementById(id);if(element)hudObserver.observe(element);}
     window.addEventListener('keydown',event=>{
       if(event.code!=='F8'||event.repeat)return;
       event.preventDefault();capture();
@@ -89,6 +98,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     status='CONTEXT RESTORED';console.info('THREE WebGL context restored',snapshot());
   });
   return {
+    setWarmupStats(stats:WarmupStats){warmup=stats;},
     update(now:number){
       if(!panel||!readout)return;
       if(lastFrame>0){const duration=now-lastFrame;frames++;frameTotal+=duration;frameMax=Math.max(frameMax,duration);}

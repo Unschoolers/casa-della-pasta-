@@ -11,6 +11,8 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   const isDebug=isDebugEnabled(location.search);
   const isolation=isDebug?createSurfaceIsolation(scene):null;
   const gl=renderer.getContext(),maxTextures=renderer.capabilities.maxTextures;
+  // The Three.js world requires WebGL2; narrow the context explicitly before GPU queries.
+  if(!('beginQuery' in gl))throw new Error('The world renderer requires WebGL2');
   const adapterInfo=isDebug?gl.getExtension('WEBGL_debug_renderer_info'):null;
   const gpu=isDebug?String(gl.getParameter(adapterInfo?.UNMASKED_RENDERER_WEBGL??gl.RENDERER)):'not requested';
   const recorder=new FrameHistory();

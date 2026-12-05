@@ -172,7 +172,7 @@ function createEnvironment(){
   }
  }
  function shelf(x:number,z:number,w=3){block(w,.14,.6,x,.07,z,mats.dark,true);block(w,2.3,.10,x,1.25,z+.25,mats.dark,false);for(const dx of [-w/2+.06,w/2-.06])block(.12,2.4,.60,x+dx,1.2,z,mats.dark,false);for(let y=.65;y<2.4;y+=.75)block(w-.12,.09,.56,x,y,z,mats.wood,false);}
- function machine(x:number,z:number,w=2.8){block(w,1.8,1.8,x,.95,z,mats.steel);block(w*.7,.12,.12,x,1.9,z-.95,mats.gold,false);}
+ function machine(x:number,z:number,w=2.8){block(w,1.8,1.8,x,.9,z,mats.steel);block(w*.7,.12,.12,x,1.86,z-.95,mats.gold,false);}
  function pastaBasket(x:number,z:number,base=0){const b=new THREE.Mesh(new THREE.CylinderGeometry(.42,.55,.65,12),mats.cream);b.position.set(x,base+.325,z);if(base===0)colliders.push({x,z,halfW:.55,halfD:.55});scene.add(b);for(let i=0;i<7;i++){const noodle=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,1.25,6),mats.gold);noodle.position.set(x+(i-3)*.09,base+.88,z);noodle.rotation.z=(i-3)*.09;scene.add(noodle);}}
 
  function add<T extends THREE.Object3D>(mesh:T,x:number,y:number,z:number,rz=0){mesh.position.set(x,y,z);mesh.rotation.y=rz;scene.add(mesh);return mesh;}
@@ -180,7 +180,7 @@ function createEnvironment(){
  function cyl(rt:number,rb:number,h:number,x:number,y:number,z:number,m:THREE.Material,n=24){return add(new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,n),m),x,y,z);}
  function sphere(r:number,x:number,y:number,z:number,m:THREE.Material,sx=1,sy=1,sz=1){const o=add(new THREE.Mesh(new THREE.SphereGeometry(r,18,14),m),x,y,z);o.scale.set(sx,sy,sz);return o;}
  function torus(r:number,t:number,x:number,y:number,z:number,m:THREE.Material){const o=add(new THREE.Mesh(new THREE.TorusGeometry(r,t,8,20),m),x,y,z);o.rotation.x=-Math.PI/2;return o;}
- function roundedRug(x:number,z:number,w:number,d:number,color:number){const m=mat(color,.98);box(w,.035,d,x,.035,z,m);for(let i=-1;i<=1;i++)box(.035,.04,d*.88,x+i*w*.43,.055,z,mat(0xb69a70));}
+ function roundedRug(x:number,z:number,w:number,d:number,color:number){const m=mat(color,.98);box(w,.035,d,x,.0175,z,m);for(let i=-1;i<=1;i++)box(.035,.04,d*.88,x+i*w*.43,.055,z,mat(0xb69a70));}
  function framedArt(x:number,y:number,z:number,canvasColor:number,kind='stilllife',ry=0){
    const g=new THREE.Group();
    const frame=new THREE.Mesh(new THREE.BoxGeometry(1.65,1.22,.10),brass);g.add(frame);
@@ -206,7 +206,7 @@ function createEnvironment(){
  function sideTable(x:number,z:number){return addFurniture(createSideTable(x,z,{top:oak,legs:walnut}),true);}
  function linenBed(x:number,z:number){for(const dx of [-1.7,1.7])for(const dz of [-1.2,1.2])box(.18,.38,.18,x+dx,.19,z+dz,walnut);box(4.05,.36,3.05,x,.55,z,walnut,0,true);box(4.08,.16,3.08,x,.8,z,mat(0xeee8dc));box(1.85,.24,.8,x-1,.98,z-.75,linen);box(1.85,.24,.8,x+1,.98,z-.75,linen);box(4.08,.18,1.25,x,1.0,z+.85,mat(0x8e3931));box(4.1,1.1,.16,x,.96,z-1.52,walnut);}
  function sack(x:number,z:number){const s=sphere(.38,x,.42,z,mat(0xc8b58e),.9,1.25,.8);s.rotation.z=-.08;torus(.12,.018,x,.82,z,mat(0x8a795e));colliders.push({x,z,halfW:.35,halfD:.35});}
- function crateReal(x:number,z:number){box(.95,.65,.78,x,.34,z,oak,0,true);for(let j=0;j<4;j++)box(.08,.68,.08,x-.4+j*.27,.36,z+.4,walnut);for(let j=0;j<3;j++)box(.9,.07,.08,x,.18+j*.2,z-.4,oak);for(let i=0;i<3;i++){const f=sphere(.17,x-.23+i*.23,.76,z,tomato,.9,1,.9);f.rotation.z=i*.3;}}
+ function crateReal(x:number,z:number){box(.95,.65,.78,x,.325,z,oak,0,true);for(let j=0;j<4;j++)box(.08,.68,.08,x-.4+j*.27,.36,z+.4,walnut);for(let j=0;j<3;j++)box(.9,.07,.08,x,.18+j*.2,z-.4,oak);for(let i=0;i<3;i++){const f=sphere(.17,x-.23+i*.23,.76,z,tomato,.9,1,.9);f.rotation.z=i*.3;}}
 
  // Presets own local offsets; all world anchors come from the room catalogue.
  function renderItem(item:DecorItem){
@@ -312,7 +312,7 @@ function createEnvironment(){
     break;
    case 'reception':
     box(2.5,.14,.75,x,1,z,oak,0,true);
-    for(const dx of [-.9,.9])box(.12,.93,.12,x+dx,.465,z,walnut);
+    for(const dx of [-.9,.9])for(const dz of [-.25,.25])box(.12,.93,.12,x+dx,.465,z+dz,walnut);
     box(.55,.04,.4,x,1.09,z,linen);
     bottle(x-.55,1.07,z,0x52634a);break;
   }

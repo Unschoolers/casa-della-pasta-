@@ -206,7 +206,7 @@ function createEnvironment(){
  for(const [x,z] of [[-41,-41],[-29,-41],[-41,-25],[-29,-25],[-13,-41],[-13,-25]]){plate(x,DINING_TABLE_HEIGHT,z);glassCup(x+.58,DINING_TABLE_HEIGHT,z-.18);if(x===-29||x===-13)bottle(x-.58,DINING_TABLE_HEIGHT,z+.2);}
 
  for(const x of [-13,-10,-7])pot(x,1.20,-5,.3);for(const x of [3,6])pot(x,1.055,-5,.3);
- for(const [x,z] of [[-14,-4.4],[-11,-4.4],[-8,-4.4],[2,-4.4],[5,-4.4],[8,-4.4]]){bottle(x,x<0?1.20:1.055,z,0x8b6041);}
+ for(const [x,z] of [[-14,-4.4],[-12.55,-5.75],[-8,-4.4],[2,-4.4],[5,-4.4],[8,-4.4]]){bottle(x,x<0?1.20:1.055,z,0x8b6041);}
  box(1.7,.12,1.35,-11,1.26,-5,oak);box(1.5,.025,1.15,-11,1.3325,-5,mat(0xc99a63));
  for(let i=0;i<3;i++){sphere(.12,-11.35+i*.3,1.465,-5,tomato);sphere(.06,-11.35+i*.3,1.59,-5,herb,.8,.5,.8);}
  plantReal(-16.5,1.5);plantReal(10.5,1.5);

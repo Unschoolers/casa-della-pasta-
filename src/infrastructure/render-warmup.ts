@@ -5,7 +5,7 @@ import { createLightVisibility } from './render-quality.ts';
 
 interface WarmLight {light:THREE.PointLight}
 interface WarmView {x:number;z:number;yaw:number}
-interface WarmVariant {view:WarmView;lights:number;shadows:number}
+interface WarmLighting {prepare(progress:(message:string)=>void):Promise<void>;update():void}
 export interface WarmupStats {
   textures:number;variants:number;initialViews:number;overBudgetViews:number;maxPointShadows:number;elapsedMs:number;
 }
@@ -34,24 +34,25 @@ export function collectWarmupTextures(scene:THREE.Scene) {
 }
 
 export async function warmupRenderer(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,
-  lights:readonly WarmLight[],spawn:Point,drawInitialView:()=>void,progress:(message:string)=>void):Promise<WarmupStats> {
+  lights:readonly WarmLight[],spawn:Point,lighting:WarmLighting,drawInitialView:()=>void,
+  progress:(message:string)=>void):Promise<WarmupStats> {
   const started=performance.now(),position=camera.position.clone(),rotation=camera.rotation.clone();
   const previousVisibility=lights.map(entry=>entry.light.visible);
   const visibility=createLightVisibility(camera);
-  const {textures,maxMaterialTextures}=collectWarmupTextures(scene);
-  const pointShadowBudget=renderer.capabilities.maxTextures-maxMaterialTextures-1; // one spot shadow for the flashlight
-  const variants=new Map<string,WarmVariant>(),initialViews:WarmView[]=[];
-  let overBudgetViews=0,maxPointShadows=0;
+  const {textures}=collectWarmupTextures(scene);
+  const initialViews=warmupViews(spawn).slice(0,8);
+  let maxPointShadows=0;
   const nextFrame=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   function apply(view:WarmView){
     camera.position.set(view.x,position.y,view.z);camera.rotation.set(0,view.yaw,0,'YXZ');
     visibility.update();
-    let count=0,shadows=0;
+    let shadows=0;
     for(const {light} of lights){
       light.visible=visibility.contributes(light);
-      if(light.visible){count++;if(light.castShadow)shadows++;}
+      if(light.visible&&light.castShadow)shadows++;
     }
-    return {lights:count,shadows};
+    maxPointShadows=Math.max(maxPointShadows,shadows);
+    lighting.update();
   }
   try{
     progress('TEXTURES GPU');
@@ -61,34 +62,26 @@ export async function warmupRenderer(renderer:THREE.WebGLRenderer,scene:THREE.Sc
       renderer.initTexture(texture);uploaded++;
       if(uploaded%8===0){progress('TEXTURES '+uploaded+'/'+textures.size);await nextFrame();}
     }
-    progress('ANALYSE DES LUMIÈRES');
+    // All static maps are resident before play. The active point-light count is
+    // data, not a native Three.js program permutation.
+    await lighting.prepare(progress);
+    apply(initialViews[0]);
+    progress('SHADERS');
     await nextFrame();
-    const views=warmupViews(spawn);
-    for(const [i,view] of views.entries()){
-      const counts=apply(view);
-      maxPointShadows=Math.max(maxPointShadows,counts.shadows);
-      if(counts.shadows>pointShadowBudget){overBudgetViews++;continue;}
-      const key=counts.lights+':'+counts.shadows;
-      if(!variants.has(key))variants.set(key,{view,...counts});
-      if(i<8)initialViews.push(view);
-    }
-    if(overBudgetViews)console.warn('THREE WebGL warmup: '+overBudgetViews+' sampled views exceed the fragment texture budget; no invalid variants precompiled');
-    let compiled=0;
-    for(const {view} of variants.values()){
-      apply(view);progress('SHADERS '+(compiled+1)+'/'+variants.size);
-      await nextFrame();
-      await renderer.compileAsync(scene,camera);compiled++;
-    }
-    // Exercise actual on-screen program variants and first-use shadow maps
-    // behind the opaque start screen, without advancing gameplay.
+    // Compile all materials, including the normally hidden enemy.
+    const hidden:THREE.Object3D[]=[];
+    scene.traverse(object=>{if(!object.visible){hidden.push(object);object.visible=true;}});
+    try{await renderer.compileAsync(scene,camera);}
+    finally{for(const object of hidden)object.visible=false;}
     for(const [i,view] of initialViews.entries()){
-      apply(view);progress('OMBRES '+(i+1)+'/'+initialViews.length);
+      apply(view);progress('VUES '+(i+1)+'/'+initialViews.length);
       await nextFrame();drawInitialView();
     }
-    return {textures:textures.size,variants:compiled,initialViews:initialViews.length,
-      overBudgetViews,maxPointShadows,elapsedMs:Math.round(performance.now()-started)};
+    return {textures:textures.size,variants:1,initialViews:initialViews.length,
+      overBudgetViews:0,maxPointShadows,elapsedMs:Math.round(performance.now()-started)};
   }finally{
     camera.position.copy(position);camera.rotation.copy(rotation);camera.updateMatrixWorld(true);
     for(const [i,entry] of lights.entries())entry.light.visible=previousVisibility[i];
+    lighting.update();
   }
 }

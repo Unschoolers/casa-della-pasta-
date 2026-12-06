@@ -39,6 +39,8 @@ test('production build boots both renderers and accepts gameplay input', async (
   await page.keyboard.press('KeyF');
   await expect(page.locator('#flashlight-btn')).not.toHaveClass(/off/);
   // Exercise light visibility changes while rotating in place through more than 360°.
+  // A single pointer move per sweep avoids redundant software-rendered intermediate frames.
+  const renderedFrame=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const viewport = await page.locator('body > canvas').boundingBox();
   if (!viewport) throw new Error('Missing world canvas bounds');
   const left = viewport.x + viewport.width * .25;
@@ -48,9 +50,9 @@ test('production build boots both renderers and accepts gameplay input', async (
   for (let i = 0; i < sweeps; i++) {
     await page.mouse.move(left, y);
     await page.mouse.down();
-    await page.mouse.move(right, y, { steps: 4 });
+    await page.mouse.move(right, y);
     await page.mouse.up();
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await renderedFrame();
   }
   const debug = page.locator('#render-diagnostics');
   await debug.locator('summary').click();
@@ -58,14 +60,18 @@ test('production build boots both renderers and accepts gameplay input', async (
   const surface = debug.getByLabel('Surface debug mode');
   await surface.selectOption('no-normal-maps');
   await expect(debug).toContainText('"surfaceMode": "no-normal-maps"');
+  await renderedFrame();
   await surface.selectOption('unlit');
   await expect(debug).toContainText('"surfaceMode": "unlit"');
+  await renderedFrame();
   const shadows=debug.getByLabel('Enable shadows');
   await shadows.uncheck();
   await expect(debug).toContainText('"shadowsEnabled": false');
+  await renderedFrame();
   await debug.getByRole('button',{name:'Reset rendering'}).click();
   await expect(debug).toContainText('"surfaceMode": "normal"');
   await expect(debug).toContainText('"shadowsEnabled": true');
+  await renderedFrame();
   await page.keyboard.press('F9');
   await expect(debug.getByRole('button',{name:/Bug signalé/})).toBeVisible();
   const downloadPromise=page.waitForEvent('download');

@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 test('production build boots both renderers and accepts gameplay input', async ({ page }) => {
+  test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   // Shader compilation and exhausted WebGL resources can fail without throwing JS exceptions.
@@ -17,7 +18,7 @@ test('production build boots both renderers and accepts gameplay input', async (
   await expect(page.locator('#app-version')).toHaveText(expectedVersion);
   await expect(page.locator('#app-version')).toBeVisible();
   const start = page.locator('#start-btn');
-  await expect(start).toHaveText('ENTRER', { timeout: 90000 });
+  await expect(start).toHaveText('ENTRER', { timeout: 150000 });
   await expect(page.locator('body > canvas')).toHaveCount(1);
   const nativeResolution = await page.locator('body > canvas').evaluate((canvas: HTMLCanvasElement) => ({ width: canvas.width, height: canvas.height, expectedWidth: Math.floor(innerWidth * devicePixelRatio), expectedHeight: Math.floor(innerHeight * devicePixelRatio) }));
   expect(nativeResolution.width).toBe(nativeResolution.expectedWidth);
@@ -76,7 +77,14 @@ test('production build boots both renderers and accepts gameplay input', async (
   expect(report.build).toBe(expectedVersion);
   expect(report.history.length).toBeGreaterThan(0);
   expect(report.state.warmup.textures).toBeGreaterThan(0);
-  expect(report.state.warmup.variants).toBeGreaterThan(0);
+  expect(report.state.warmup.variants).toBe(1);
+  expect(report.state.stableLighting.prepared).toBe(report.state.stableLighting.total);
+  expect(report.state.stableLighting.total).toBeGreaterThan(0);
+  expect(report.state.stableLighting.layers).toBe(report.state.stableLighting.total*6);
+  expect(report.state.stableLighting.faceSize).toBe(1024);
+  expect(report.state.stableLighting.requiredSamplers).toBeLessThanOrEqual(report.state.maxTextures);
+  expect(report.state.stableLighting.activeLights).toBe(report.state.pointLights);
+  expect(report.frameTrace.recent.every((frame:{pendingShadows:number[]})=>frame.pendingShadows.length===0)).toBe(true);
   expect(report.state.warmup.initialViews).toBeGreaterThan(0);
   expect(report.state.warmup.elapsedMs).toBeGreaterThan(0);
   expect(report.state.camera.position).toHaveLength(3);

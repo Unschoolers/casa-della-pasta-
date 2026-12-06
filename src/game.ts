@@ -11,6 +11,7 @@ import { createEnvironmentView, type WorldLight } from './infrastructure/environ
 import { RENDER_QUALITY, nativePixelRatio, createLightVisibility, createTorchShadowCache } from './infrastructure/render-quality.ts';
 import { batchStaticWorld } from './infrastructure/static-world-batching.ts';
 import { warmupRenderer } from './infrastructure/render-warmup.ts';
+import { createStableLighting } from './infrastructure/stable-lighting.ts';
 import { createRenderDiagnostics } from './infrastructure/render-diagnostics.ts';
 import { createDustField } from './infrastructure/dust-field.ts';
 import { createMissionView } from './infrastructure/mission-view.ts';
@@ -67,14 +68,14 @@ export function init() {
   for(const entry of lights)if(entry.flame)dynamicMeshes.add(entry.flame.mesh);
   const batching=batchStaticWorld(scene,staticRoots,dynamicMeshes);
   const torchShadow=createTorchShadowCache(flashlight);
-  function invalidateShadows(){
-    torchShadow.invalidate();
-    for(const entry of lights)entry.light.shadow.needsUpdate=true;
-  }
-  renderer.domElement.addEventListener('webglcontextrestored',invalidateShadows);
   const mission = createMissionView(scene);
   const dust = createDustField(scene);
-  const diagnostics = createRenderDiagnostics(renderer,lights,batching,scene,camera,invalidateShadows,flashlight);
+  const stableLighting = createStableLighting(renderer,scene,lights);
+  function invalidateShadows(){torchShadow.invalidate();}
+  renderer.domElement.addEventListener('webglcontextrestored',()=>{
+    invalidateShadows();stableLighting.invalidate();
+  });
+  const diagnostics = createRenderDiagnostics(renderer,lights,batching,scene,camera,invalidateShadows,flashlight,stableLighting.stats);
   const lightVisibility = createLightVisibility(camera);
   const collision = new CollisionWorld(colliders);
   const navigation = new NavigationGrid((x,z,radius) => collision.canMove(x,z,radius));
@@ -98,7 +99,7 @@ export function init() {
   });
   function ready() {
     startButton.disabled=true;
-    void warmupRenderer(renderer,scene,camera,lights,spawn,()=>{
+    void warmupRenderer(renderer,scene,camera,lights,spawn,stableLighting,()=>{
       torchShadow.update();
       renderer.render(scene,camera);
     },message=>{startButton.textContent=message;}).then(stats=>{
@@ -114,6 +115,9 @@ export function init() {
   function render() {
     diagnostics.stage('dust');
     dust.update(session.elapsed,camera,flashlight,renderer.getPixelRatio());
+    diagnostics.stage('staticLightingPreparation');
+    stableLighting.ensurePrepared();
+    stableLighting.update();
     diagnostics.stage('torchShadowPreparation');
     torchShadow.update();
     diagnostics.beforeRender();

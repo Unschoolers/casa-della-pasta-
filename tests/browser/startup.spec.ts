@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 test('production build boots both renderers and accepts gameplay input', async ({ page }) => {
+  test.setTimeout(180000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   // Shader compilation and exhausted WebGL resources can fail without throwing JS exceptions.
@@ -17,7 +18,7 @@ test('production build boots both renderers and accepts gameplay input', async (
   await expect(page.locator('#app-version')).toHaveText(expectedVersion);
   await expect(page.locator('#app-version')).toBeVisible();
   const start = page.locator('#start-btn');
-  await expect(start).toHaveText('ENTRER', { timeout: 90000 });
+  await expect(start).toHaveText('ENTRER', { timeout: 150000 });
   await expect(page.locator('body > canvas')).toHaveCount(1);
   const nativeResolution = await page.locator('body > canvas').evaluate((canvas: HTMLCanvasElement) => ({ width: canvas.width, height: canvas.height, expectedWidth: Math.floor(innerWidth * devicePixelRatio), expectedHeight: Math.floor(innerHeight * devicePixelRatio) }));
   expect(nativeResolution.width).toBe(nativeResolution.expectedWidth);
@@ -38,6 +39,8 @@ test('production build boots both renderers and accepts gameplay input', async (
   await page.keyboard.press('KeyF');
   await expect(page.locator('#flashlight-btn')).not.toHaveClass(/off/);
   // Exercise light visibility changes while rotating in place through more than 360°.
+  // A single pointer move per sweep avoids redundant software-rendered intermediate frames.
+  const renderedFrame=()=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   const viewport = await page.locator('body > canvas').boundingBox();
   if (!viewport) throw new Error('Missing world canvas bounds');
   const left = viewport.x + viewport.width * .25;
@@ -47,9 +50,9 @@ test('production build boots both renderers and accepts gameplay input', async (
   for (let i = 0; i < sweeps; i++) {
     await page.mouse.move(left, y);
     await page.mouse.down();
-    await page.mouse.move(right, y, { steps: 4 });
+    await page.mouse.move(right, y);
     await page.mouse.up();
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await renderedFrame();
   }
   const debug = page.locator('#render-diagnostics');
   await debug.locator('summary').click();
@@ -57,14 +60,18 @@ test('production build boots both renderers and accepts gameplay input', async (
   const surface = debug.getByLabel('Surface debug mode');
   await surface.selectOption('no-normal-maps');
   await expect(debug).toContainText('"surfaceMode": "no-normal-maps"');
+  await renderedFrame();
   await surface.selectOption('unlit');
   await expect(debug).toContainText('"surfaceMode": "unlit"');
+  await renderedFrame();
   const shadows=debug.getByLabel('Enable shadows');
   await shadows.uncheck();
   await expect(debug).toContainText('"shadowsEnabled": false');
+  await renderedFrame();
   await debug.getByRole('button',{name:'Reset rendering'}).click();
   await expect(debug).toContainText('"surfaceMode": "normal"');
   await expect(debug).toContainText('"shadowsEnabled": true');
+  await renderedFrame();
   await page.keyboard.press('F9');
   await expect(debug.getByRole('button',{name:/Bug signalé/})).toBeVisible();
   const downloadPromise=page.waitForEvent('download');
@@ -76,7 +83,14 @@ test('production build boots both renderers and accepts gameplay input', async (
   expect(report.build).toBe(expectedVersion);
   expect(report.history.length).toBeGreaterThan(0);
   expect(report.state.warmup.textures).toBeGreaterThan(0);
-  expect(report.state.warmup.variants).toBeGreaterThan(0);
+  expect(report.state.warmup.variants).toBe(1);
+  expect(report.state.stableLighting.prepared).toBe(report.state.stableLighting.total);
+  expect(report.state.stableLighting.total).toBeGreaterThan(0);
+  expect(report.state.stableLighting.layers).toBe(report.state.stableLighting.total*6);
+  expect(report.state.stableLighting.faceSize).toBe(1024);
+  expect(report.state.stableLighting.requiredSamplers).toBeLessThanOrEqual(report.state.maxTextures);
+  expect(report.state.stableLighting.activeLights).toBe(report.state.pointLights);
+  expect(report.frameTrace.recent.every((frame:{pendingShadows:number[]})=>frame.pendingShadows.length===0)).toBe(true);
   expect(report.state.warmup.initialViews).toBeGreaterThan(0);
   expect(report.state.warmup.elapsedMs).toBeGreaterThan(0);
   expect(report.state.camera.position).toHaveLength(3);

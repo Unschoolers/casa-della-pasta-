@@ -40,23 +40,29 @@ export function createStableLighting(renderer:THREE.WebGLRenderer,scene:THREE.Sc
     material.needsUpdate=true;
   }
   const position=new THREE.Vector3();
+  const packed=new Float32Array(16);
+  let uploads=0;
   function update(){
-    let count=0;
+    let count=0,dirty=false;
     for(const light of sources){
       if(!light.visible)continue;
       light.getWorldPosition(position);
       const {r,g,b}=light.color,shadow=light.shadow,i=count*16;
-      data.set([position.x,position.y,position.z,light.distance,
+      packed.set([position.x,position.y,position.z,light.distance,
         r*light.intensity,g*light.intensity,b*light.intensity,light.decay,
         atlas.layerFor(light),shadow.camera.near,light.distance||shadow.camera.far,shadow.bias,
-        shadow.normalBias,shadow.radius,shadow.intensity,0],i);
+        shadow.normalBias,shadow.radius,shadow.intensity,0]);
+      for(let j=0;j<packed.length;j++){
+        if(data[i+j]!==packed[j]){data[i+j]=packed[j];dirty=true;}
+      }
       count++;
     }
     uniforms.casaLightCount.value=count;
     uniforms.casaShadowsEnabled.value=renderer.shadowMap.enabled;
-    texture.needsUpdate=true;
+    if(dirty){texture.needsUpdate=true;uploads++;}
   }
-  return {update,prepare:atlas.prepare,ensurePrepared:atlas.ensurePrepared,invalidate:atlas.invalidate,
+  function invalidate(){atlas.invalidate();texture.needsUpdate=true;}
+  return {update,prepare:atlas.prepare,ensurePrepared:atlas.ensurePrepared,invalidate,
     stats(){return {...atlas.stats(),requiredSamplers,maxTextures:renderer.capabilities.maxTextures,
-      activeLights:uniforms.casaLightCount.value,patchedMaterials:materials.size};}};
+      activeLights:uniforms.casaLightCount.value,patchedMaterials:materials.size,uploads};}};
 }

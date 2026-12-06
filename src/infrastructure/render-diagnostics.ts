@@ -111,6 +111,12 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       stableLighting:lightingStats(),maxTextures,drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,
       programs:programs?.length??0,contextLost:gl.isContextLost(),status};
   }
+  function refreshReadout(values=snapshot()){
+    if(!panel?.open||!readout)return;
+    // Report current control state immediately; frame metrics remain the last measured values.
+    const {activeLights,...compact}=values;
+    readout.textContent=JSON.stringify({...compact,activeLightCount:activeLights.length,gpuTiming:gpuTimer.stats()},null,2);
+  }
   const history:ReturnType<typeof snapshot>[]=[];
   const errors:{timeMs:number;kind:string;details:unknown;state:ReturnType<typeof snapshot>;frameId:number|null;phase:string;frame:FrameTrace|null}[]=[];
   function recordError(kind:string,details:unknown){
@@ -138,12 +144,16 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     const select=document.createElement('select');select.setAttribute('aria-label','Surface debug mode');
     const options:readonly [SurfaceDebugMode,string][]=[['normal','Normal'],['no-normal-maps','No normal maps'],['unlit','Unlit textured surfaces']];
     for(const [value,text] of options){const option=document.createElement('option');option.value=value;option.textContent=text;select.appendChild(option);}
-    select.addEventListener('change',()=>isolation.setMode(select.value as SurfaceDebugMode));label.appendChild(select);
+    select.addEventListener('change',()=>{
+      isolation.setMode(select.value as SurfaceDebugMode);
+      refreshReadout();
+    });label.appendChild(select);
     const shadowLabel=document.createElement('label');shadowLabel.style.display='block';
     const shadows=document.createElement('input');shadows.type='checkbox';shadows.checked=renderer.shadowMap.enabled;shadows.setAttribute('aria-label','Enable shadows');
     shadows.addEventListener('change',()=>{
       renderer.shadowMap.enabled=shadows.checked;
       if(shadows.checked)invalidateShadows();
+      refreshReadout();
     });
     shadowLabel.append(shadows,' Shadows');
     const reset=document.createElement('button');reset.textContent='Reset rendering';
@@ -151,11 +161,13 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       isolation.setMode('normal');select.value='normal';
       if(!renderer.shadowMap.enabled){renderer.shadowMap.enabled=true;invalidateShadows();}
       shadows.checked=true;
+      refreshReadout();
     });
     const save=document.createElement('button');save.textContent='Export JSON (F8)';save.addEventListener('click',capture);
     const mark=document.createElement('button');mark.textContent='Signaler un bug (F9)';mark.addEventListener('click',()=>{markBug();mark.textContent='Bug signalé ('+markers.length+') · F9';});
     Object.assign(readout.style,{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'11px'});
     panel.append(summary,label,shadowLabel,reset,mark,save,readout);document.body.appendChild(panel);
+    panel.addEventListener('toggle',()=>refreshReadout());
     function positionPanel(){
       const bottom=Math.max(...['ui','zone-indicator'].map(id=>document.getElementById(id)?.getBoundingClientRect().bottom??0));
       if(panel)panel.style.top=Math.ceil(bottom+8)+'px';
@@ -192,9 +204,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       if(frames>0&&frameTotal>0){fps=Math.round(1000*frames/frameTotal);frameMs=Math.round(frameTotal/frames*10)/10;worstFrameMs=Math.round(frameMax*10)/10;}
       frames=0;frameTotal=0;frameMax=0;lastUpdate=now;
       const values=snapshot();history.push(values);if(history.length>120)history.shift();
-      // The full report retains light positions; the live panel stays compact.
-      const {activeLights,...compact}=values;
-      if(panel.open)readout.textContent=JSON.stringify({...compact,activeLightCount:activeLights.length,gpuTiming:gpuTimer.stats()},null,2);
+      refreshReadout(values);
     },
   };
 }

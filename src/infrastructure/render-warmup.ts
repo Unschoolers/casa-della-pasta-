@@ -8,6 +8,7 @@ interface WarmView {x:number;z:number;yaw:number}
 interface WarmLighting {prepare(progress:(message:string)=>void):Promise<void>;update():void}
 export interface WarmupStats {
   textures:number;variants:number;initialViews:number;overBudgetViews:number;maxPointShadows:number;elapsedMs:number;
+  firstDraw:{objects:number;newPrograms:number;newGeometries:number;elapsedMs:number};
 }
 
 export function warmupViews(spawn:Point):WarmView[] {
@@ -31,6 +32,33 @@ export function collectWarmupTextures(scene:THREE.Scene) {
     }
   });
   return {textures,maxMaterialTextures};
+}
+
+/** Exercise the real default-framebuffer draw path for all geometry, including
+ * hidden mission objects. The small scissor affects only the opaque loading screen. */
+export function warmAllDraws(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera){
+  const objects:{object:THREE.Object3D;visible:boolean;frustumCulled:boolean}[]=[];
+  scene.traverse(object=>objects.push({object,visible:object.visible,frustumCulled:object.frustumCulled}));
+  const size=renderer.getSize(new THREE.Vector2()),scissor=renderer.getScissor(new THREE.Vector4());
+  const scissorTest=renderer.getScissorTest(),autoUpdate=renderer.shadowMap.autoUpdate,needsUpdate=renderer.shadowMap.needsUpdate;
+  const started=performance.now(),programs=renderer.info.programs?.length??0,geometries=renderer.info.memory.geometries;
+  let count=0;
+  try{
+    for(const {object} of objects){
+      object.visible=true;
+      if(object instanceof THREE.Mesh||object instanceof THREE.Points){object.frustumCulled=false;count++;}
+    }
+    renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=false;
+    renderer.setScissor(0,0,Math.min(64,size.x),Math.min(64,size.y));
+    renderer.setScissorTest(true);
+    renderer.render(scene,camera);
+    return {objects:count,newPrograms:(renderer.info.programs?.length??0)-programs,
+      newGeometries:renderer.info.memory.geometries-geometries,elapsedMs:Math.round(performance.now()-started)};
+  }finally{
+    for(const {object,visible,frustumCulled} of objects){object.visible=visible;object.frustumCulled=frustumCulled;}
+    renderer.shadowMap.autoUpdate=autoUpdate;renderer.shadowMap.needsUpdate=needsUpdate;
+    renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);
+  }
 }
 
 export async function warmupRenderer(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.PerspectiveCamera,
@@ -82,7 +110,12 @@ export async function warmupRenderer(renderer:THREE.WebGLRenderer,scene:THREE.Sc
       apply(view);progress('VUES '+(i+1)+'/'+initialViews.length);
       await nextFrame();drawInitialView();
     }
-    return {textures:textures.size,variants:1,initialViews:initialViews.length,
+    // The initial views have initialized the native torch shadow. Exercise
+    // all other geometry/material paths without rendering the full viewport.
+    progress('GÉOMÉTRIES GPU');
+    await nextFrame();
+    const firstDraw=warmAllDraws(renderer,scene,camera);
+    return {textures:textures.size,variants:1,initialViews:initialViews.length,firstDraw,
       overBudgetViews:0,maxPointShadows,elapsedMs:Math.round(performance.now()-started)};
   }finally{
     camera.position.copy(position);camera.rotation.copy(rotation);camera.updateMatrixWorld(true);

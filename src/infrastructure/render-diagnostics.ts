@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { roomAt } from '../domain/room-layout.ts';
 import { FrameHistory, type FrameTrace } from './frame-history.ts';
 import { createGpuTimer } from './gpu-timer.ts';
+import { createShaderTrace } from './shader-trace.ts';
 import type { WarmupStats } from './render-warmup.ts';
 import type { createStableLighting } from './stable-lighting.ts';
 import { createSurfaceIsolation, isDebugEnabled, type SurfaceDebugMode } from './surface-isolation.ts';
@@ -43,9 +44,10 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     distance:light.distance,castShadow:light.castShadow,shadowSize:light.shadow.mapSize.toArray()}));
   let current:FrameTrace|null=null,frameId=0,previousStart:number|null=null;
   let phase='warmupOrIdle',phaseStarted=0;
+  const shaders=createShaderTrace(gl,isDebug,()=>({frameId:current?.id??null,phase}));
   let warmup:WarmupStats|null=null;
   function stage(next:string){
-    if(!current)return;
+    if(!current){phase=next;return;}
     const now=performance.now();
     current.phases[phase]=(current.phases[phase]??0)+now-phaseStarted;
     phase=next;phaseStarted=now;
@@ -109,7 +111,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       shadowsEnabled:renderer.shadowMap.enabled,surfaceMode:isolation?.mode??'normal',
       normalMappedMaterials:isolation?.materialCount??0,
       stableLighting:lightingStats(),maxTextures,drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,
-      programs:programs?.length??0,contextLost:gl.isContextLost(),status};
+      programs:programs?.length??0,shaderCalls:shaders.counts(),contextLost:gl.isContextLost(),status};
   }
   function refreshReadout(values=snapshot()){
     if(!panel?.open||!readout)return;
@@ -128,7 +130,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
   }
   function capture(){
     const report={schema:2,build:document.getElementById('app-version')?.textContent??'unknown',
-      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors,frameTrace:recorder.export(),lightCatalog,gpuTimer:gpuTimer.stats(),browserStalls,observedTypes,markers};
+      browser:navigator.userAgent,capturedAt:new Date().toISOString(),glErrorAtCapture:gl.getError(),state:snapshot(),history,errors,frameTrace:recorder.export(),lightCatalog,gpuTimer:gpuTimer.stats(),browserStalls,observedTypes,markers,shaderTrace:shaders.export()};
     const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;link.download='casa-render-diagnostics-'+Date.now()+'.json';
     document.body.appendChild(link);link.click();link.remove();

@@ -93,6 +93,13 @@ test('production build boots both renderers and accepts gameplay input', async (
   expect(report.frameTrace.recent.every((frame:{pendingShadows:number[]})=>frame.pendingShadows.length===0)).toBe(true);
   expect(report.state.warmup.initialViews).toBeGreaterThan(0);
   expect(report.state.warmup.elapsedMs).toBeGreaterThan(0);
+  expect(report.state.warmup.firstDraw.objects).toBeGreaterThan(0);
+  expect(report.shaderTrace.enabled).toBe(true);
+  expect(report.shaderTrace.counts.compileShader).toBeGreaterThan(0);
+  expect(report.shaderTrace.counts.linkProgram).toBeGreaterThan(0);
+  const arrayPrograms=report.shaderTrace.programs.filter((p:{samplers:Record<string,unknown>})=>'casaShadowAtlas' in p.samplers);
+  expect(arrayPrograms.length).toBeGreaterThan(0);
+  expect(arrayPrograms.every((p:{samplerUnits:number})=>p.samplerUnits<=report.state.stableLighting.requiredSamplers)).toBe(true);
   expect(report.state.camera.position).toHaveLength(3);
   expect(report.schema).toBe(2);
   expect(report.markers).toHaveLength(1);

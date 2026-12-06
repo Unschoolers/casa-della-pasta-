@@ -65,6 +65,11 @@ export async function warmupRenderer(renderer:THREE.WebGLRenderer,scene:THREE.Sc
     // All static maps are resident before play. The active point-light count is
     // data, not a native Three.js program permutation.
     await lighting.prepare(progress);
+    progress('ANALYSE DES LUMIÈRES');
+    for(const [i,view] of warmupViews(spawn).entries()){
+      apply(view);
+      if(i%32===31)await nextFrame();
+    }
     apply(initialViews[0]);
     progress('SHADERS');
     await nextFrame();

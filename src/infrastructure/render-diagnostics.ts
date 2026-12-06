@@ -3,11 +3,13 @@ import { roomAt } from '../domain/room-layout.ts';
 import { FrameHistory, type FrameTrace } from './frame-history.ts';
 import { createGpuTimer } from './gpu-timer.ts';
 import type { WarmupStats } from './render-warmup.ts';
+import type { createStableLighting } from './stable-lighting.ts';
 import { createSurfaceIsolation, isDebugEnabled, type SurfaceDebugMode } from './surface-isolation.ts';
 
 export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:readonly {light:THREE.PointLight}[],
   batching:{sourceMeshes:number;sourceDraws:number;batches:number}, scene:THREE.Scene,
-  camera:THREE.PerspectiveCamera, invalidateShadows:()=>void, flashlight:THREE.SpotLight) {
+  camera:THREE.PerspectiveCamera, invalidateShadows:()=>void, flashlight:THREE.SpotLight,
+  lightingStats:ReturnType<typeof createStableLighting>['stats']) {
   const isDebug=isDebugEnabled(location.search);
   const isolation=isDebug?createSurfaceIsolation(scene):null;
   const gl=renderer.getContext(),maxTextures=renderer.capabilities.maxTextures;
@@ -63,12 +65,13 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     const {x,y,z}=camera.position;
     current.position=[x,y,z];current.rotation=[camera.rotation.x,camera.rotation.y,camera.rotation.z];
     current.roomId=roomAt(x,z)?.id??null;
+    const atlas=lightingStats();
     for(const [id,{light}] of lights.entries()){
       if(!light.visible)continue;
       current.activeLights.push(id);
       if(!light.castShadow)continue;
       current.activeShadows.push(id);
-      if(renderer.shadowMap.enabled&&(light.shadow.autoUpdate||light.shadow.needsUpdate||!light.shadow.map))
+      if(renderer.shadowMap.enabled&&atlas.prepared<atlas.total&&light.shadow.needsUpdate)
         current.pendingShadows.push(id);
     }
     current.torchShadowPending=renderer.shadowMap.enabled&&
@@ -84,7 +87,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
     current.programsAfter=renderer.info.programs?.length??0;
     current.texturesAfter=renderer.info.memory.textures;
     current.drawCalls=renderer.info.render.calls;current.triangles=renderer.info.render.triangles;
-    current.completedShadows=current.pendingShadows.filter(id=>!lights[id].light.shadow.needsUpdate&&!!lights[id].light.shadow.map);
+    current.completedShadows=current.pendingShadows.filter(id=>!lights[id].light.shadow.needsUpdate);
     stage('complete');
     current.cpuMs=performance.now()-current.startedMs;
     recorder.push(current);current=null;phase='idle';
@@ -105,7 +108,7 @@ export function createRenderDiagnostics(renderer:THREE.WebGLRenderer, lights:rea
       activeLights:active.map(({light})=>({position:light.position.toArray(),intensity:light.intensity,shadow:light.castShadow})),
       shadowsEnabled:renderer.shadowMap.enabled,surfaceMode:isolation?.mode??'normal',
       normalMappedMaterials:isolation?.materialCount??0,
-      maxTextures,drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,
+      stableLighting:lightingStats(),maxTextures,drawCalls:render.calls,triangles:render.triangles,textures:memory.textures,
       programs:programs?.length??0,contextLost:gl.isContextLost(),status};
   }
   const history:ReturnType<typeof snapshot>[]=[];
